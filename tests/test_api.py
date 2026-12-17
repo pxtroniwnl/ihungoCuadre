@@ -150,3 +150,21 @@ def test_stages_cover_creation_to_picking():
     t = client.get("/api/q/q07_etapas", params={"desde": m["desde"], "hasta": m["hasta"]}).json()["rows"][0]
     assert t["es_total"] and t["espera_alistamiento_min"] is not None
     assert 0 < t["con_espera_alistamiento"] <= t["pedidos"]
+
+
+@needs_db
+def test_pdv_metrics_add_up_to_totals():
+    m = next(x for x in client.get("/api/q/periodos").json()["rows"] if x["liq_completo"])
+    base = {"desde": m["desde"], "hasta": m["hasta"]}
+    pdv = client.get("/api/q/q09_pdv", params=base).json()["rows"]
+    o = client.get("/api/q/q03_pedidos", params=base).json()["rows"][0]
+    cap = client.get("/api/q/q11_capacidad", params=base).json()["rows"]
+    assert (
+        sum(r["pedidos"] or 0 for r in pdv)
+        == client.get("/api/q/q01_dinero", params=base).json()["rows"][0]["entregados"]
+    )
+    con = sum(r["con_promesa"] or 0 for r in pdv)
+    assert sum((r["promesa_pct"] or 0) * (r["con_promesa"] or 0) for r in pdv) / con == pytest.approx(
+        o["promesa_pct"], abs=0.1
+    )
+    assert sum(r["horas_dom"] or 0 for r in pdv) == pytest.approx(sum(c["ejecutadas_dom"] or 0 for c in cap), rel=1e-6)
