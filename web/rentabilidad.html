@@ -48,7 +48,7 @@ init({ page: 'rentabilidad.html', filtros: ['cliente', 'programa'], render: asyn
   const m = d[0] ?? {}, gt = g.find((x) => x.es_total) ?? {}, top = g.filter((x) => !x.es_total);
   document.getElementById('cards').innerHTML = [
     k('Cobro por pedidos', fmt.M(m.cobro_pedidos), `Solo ${fmt.pct(m.cobro_cobertura_pct)} de los pedidos traen valor de cobro`, chip('riesgo', 'Cobertura baja')),
-    k('Pagado a asociados', fmt.M(m.pagado), `Cubre ${fmt.n(m.asociados_liq)} de ${fmt.n(m.asociados_turno)} asociados con turno`, m.asociados_liq < m.asociados_turno ? chip('riesgo', 'Parcial') : ''),
+    k('Liquidado', fmt.M(m.pagado), `Cubre ${fmt.n(m.asociados_liq)} de ${fmt.n(m.asociados_turno)} asociados con turno`, m.asociados_liq < m.asociados_turno ? chip('riesgo', 'Parcial') : ''),
     k('Sobrecosto por garantizado', fmt.M(gt.sobrecosto), 'Pagado por horas sin producción', chip('ola', 'Parcial')),
     k('Días pagados por garantizado', fmt.pct(gt.dias_garantizado_pct), metaTxt('dias_garantizado_pct', (x) => x + ' % de los asociado-día'), chip(estado('dias_garantizado_pct', gt.dias_garantizado_pct))),
   ].join('');
@@ -57,7 +57,7 @@ init({ page: 'rentabilidad.html', filtros: ['cliente', 'programa'], render: asyn
   const items = r.map((x) => ({ ...x, v: Number(x.facturado ?? x.pagado ?? 0) })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v);
   const tot = items.reduce((a, b) => a + b.v, 0) || 1;
   document.getElementById('tm-tit').textContent = items[0] ? `${items[0].cliente} · ${items[0].programa} concentra ${fmt.pct(100 * items[0].v / tot, 0)} del ${conFact ? 'facturado' : 'costo'}` : 'Sin datos en el periodo';
-  document.getElementById('tm-sub').textContent = conFact ? 'Tamaño = facturado · color = margen %' : 'Tamaño = pagado a asociados (falta la facturación para el margen)';
+  document.getElementById('tm-sub').textContent = conFact ? 'Tamaño = facturado · color = margen %' : 'Tamaño = liquidado (falta la facturación para el margen)';
   document.getElementById('tm').innerHTML = treemap(items).map((x) => {
     const bg = MCOL(x.margen_pct), dark = ['#8fbaff', '#5b9dff'].includes(bg);
     return tmBox({ ...x, title: `${x.cliente} · ${x.programa} · ${fmt.M(x.v)}` }, `<b>${esc(x.cliente)} · ${esc(x.programa)}</b><span>${fmt.M(x.v)}${x.margen_pct != null ? ' · margen ' + fmt.pct(x.margen_pct) : ''}</span>`, `background:${bg};color:${dark ? '#010923' : '#fff'}`);
@@ -69,9 +69,9 @@ init({ page: 'rentabilidad.html', filtros: ['cliente', 'programa'], render: asyn
   const sum = (key) => r.reduce((a, x) => a + (Number(x[key]) || 0), 0);
   const tf = sum('facturado'), tp = sum('pagado'), tped = sum('pedidos');
   const mm = (v) => (v == null ? '—' : fmt.n(v / 1e6, 1));
-  document.getElementById('tabla').innerHTML = `<table class="t" style="min-width:760px"><thead><tr><th>Cliente · programa</th><th class="n">Facturado</th><th class="n">Pagado</th><th class="n">Margen</th><th class="n">Margen %</th><th class="n">Pedidos</th><th class="n">Margen / pedido</th><th>Estado</th></tr></thead><tbody>`
-    + r.map((x) => `<tr><th scope="row">${esc(x.cliente)} · ${esc(x.programa)}</th><td class="n">${mm(x.facturado)}</td><td class="n">${mm(x.pagado)}</td><td class="n">${mm(x.margen)}</td><td class="n">${fmt.pct(x.margen_pct)}</td><td class="n">${fmt.n(x.pedidos)}</td><td class="n">${fmt.money(x.margen_por_pedido)}</td><td>${x.margen_pct == null ? chip('ola', 'Ola 2') : chip(estado('margen_pct', x.margen_pct))}</td></tr>`).join('')
-    + `</tbody><tfoot><tr><th scope="row">Total</th><td class="n">${conFact ? mm(tf) : '—'}</td><td class="n">${mm(tp)}</td><td class="n">${conFact ? mm(tf - tp) : '—'}</td><td class="n">${conFact ? fmt.pct(100 * (tf - tp) / tf) : '—'}</td><td class="n">${fmt.n(tped)}</td><td class="n">${conFact ? fmt.money((tf - tp) / tped) : '—'}</td><td></td></tr></tfoot></table>`;
+  document.getElementById('tabla').innerHTML = `<table class="t" style="min-width:760px"><thead><tr><th>Cliente · programa</th><th class="n">Facturado</th><th class="n">Liquidado</th><th class="n">Diferencia</th><th class="n">Diferencia %</th><th class="n">Pedidos</th><th class="n">Diferencia / pedido</th><th>Estado</th></tr></thead><tbody>`
+    + r.map((x) => `<tr><th scope="row">${esc(x.cliente)} · ${esc(x.programa)}</th><td class="n">${x.facturado == null ? '<span class="muted">No cargado</span>' : mm(x.facturado)}</td><td class="n">${mm(x.pagado)}</td><td class="n">${mm(x.margen)}</td><td class="n">${fmt.pct(x.margen_pct)}</td><td class="n">${fmt.n(x.pedidos)}</td><td class="n">${fmt.money(x.margen_por_pedido)}</td><td>${x.margen_pct == null ? chip('ola', 'Ola 2') : chip(estado('margen_pct', x.margen_pct))}</td></tr>`).join('')
+    + `</tbody><tfoot><tr><th scope="row">Total</th><td class="n">${conFact ? mm(tf) : '<span class="muted">No cargado</span>'}</td><td class="n">${mm(tp)}</td><td class="n">${conFact ? mm(tf - tp) : '—'}</td><td class="n">${conFact ? fmt.pct(100 * (tf - tp) / tf) : '—'}</td><td class="n">${fmt.n(tped)}</td><td class="n">${conFact ? fmt.money((tf - tp) / tped) : '—'}</td><td></td></tr></tfoot></table>`;
 
   const st = top.reduce((a, x) => a + (Number(x.sobrecosto) || 0), 0);
   document.getElementById('gar').innerHTML = `<h2>${top.length} tiendas pierden ${fmt.M(st)} pagando garantizado</h2>

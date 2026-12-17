@@ -16,7 +16,7 @@
 <div style="display:flex;flex-direction:column;gap:6px">
 <span class="muted">Para quien mantenga el tablero</span>
 <h1>Consultas a la base</h1>
-<p class="sub" style="max-width:860px;line-height:21px">Cada gráfico sale de un archivo SQL en <code>src/cuadre/sql/</code>, que se ejecuta tal cual sobre los esquemas dw y mart con una conexión de solo lectura. Los parámetros %(desde)s y %(hasta)s son los días de la quincena elegida; cliente, programa y regional son opcionales.</p>
+<p class="sub" style="max-width:860px;line-height:21px">Cada gráfico sale de un archivo SQL en <code>src/cuadre/sql/</code>, que se ejecuta tal cual sobre los esquemas dw y mart con una conexión de solo lectura. Los parámetros %(desde)s y %(hasta)s son el primer y el último día del mes calendario elegido; cliente, programa y regional son opcionales.</p>
 </div>
 <form class="filters" hidden></form>
 </header>
@@ -27,8 +27,10 @@
 <li>Pocos pedidos traen <code>valor_a_cobrar</code>: el cobro por pedidos se muestra con su cobertura y no reemplaza al facturado.</li>
 <li><code>dw.dim_ciudad</code> (coordenadas) no existe: la portada muestra la tabla por ciudad sin el mapa.</li>
 <li><code>es_cancelado</code> viene vacío en jul, oct y dic 2026; <code>es_transferido</code> solo se marca en pedidos cancelados.</li>
-<li>La liquidación cubre menos asociados que los turnos (ej. Nov Q1: 210 de 369): costo de liquidación y costo por pedido están subestimados.</li>
+<li>La liquidación cubre menos asociados que los turnos (ej. 26 oct – 10 nov: 210 de 369): costo de liquidación y costo por pedido están subestimados.</li>
 <li>La fuente copia <code>ts_fin_picking</code> en <code>ts_inicio_tracking</code> en la mayoría de los pedidos, y <code>minutos_totales</code> no coincide con los timestamps: el tablero recalcula el total desde los timestamps.</li>
+<li>Todo se analiza por mes calendario (1 al último día). La liquidación viene por día, así que el liquidado de un mes no coincide con el total de una planilla quincenal de pago (corte 26–10 / 11–25).</li>
+<li>Para que facturado y liquidado empaten mes a mes, el ETL debe cargar <code>dw.fact_facturacion</code> con fecha por día o por mes calendario, no un total quincenal en una sola fecha. Un test (<code>test_facturacion_does_not_cross_months</code>) lo vigila.</li>
 <li><code>dw.meta_kpi</code> no existe: las metas de los semáforos están fijas en <code>web/js/common.js</code>.</li>
 </ul>
 </section>

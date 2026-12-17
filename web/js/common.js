@@ -28,9 +28,8 @@ export const fmt = {
 };
 
 const MESES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
-// '2026-11 Q1' -> 'Nov Q1 2026'
-export const qLabel = (q) => { const [ym, h] = q.split(' '); const [y, m] = ym.split('-'); return `${MESES[m - 1]} ${h} ${y}`; };
-const dLabel = (iso) => { const [y, m, d] = iso.split('-'); return `${+d} ${MESES[m - 1].toLowerCase()} ${y}`; };
+// '2026-11' -> 'Nov 2026' (short: "Nov '26")
+export const mLabel = (m, short = false) => { const [y, mm] = m.split('-'); return short ? `${MESES[mm - 1]} '${y.slice(2)}` : `${MESES[mm - 1]} ${y}`; };
 
 export function estado(key, v) {
   if (v == null || !METAS[key]) return null;
@@ -90,7 +89,7 @@ export async function init({ page, filtros = [], render }) {
   const periodos = per.rows;
   const f = fil.rows[0];
   const opts = (list, sel) => list.map(([v, t]) => `<option value="${esc(v)}" ${String(v) === sel ? 'selected' : ''}>${esc(t)}</option>`).join('');
-  const defP = (periodos.find((p) => p.con_pago) ?? periodos[0])?.quincena_corte;
+  const defP = (periodos.find((p) => p.liq_completo && p.pedidos_completo) ?? periodos[0])?.mes;
   const sel = { p: url.get('p') ?? defP, cliente: url.get('cliente') ?? '', programa: url.get('programa') ?? '', regional: url.get('regional') ?? '' };
   const lists = {
     cliente: ['Cliente', f.clientes.map((c) => [c.id, c.nombre])],
@@ -99,12 +98,12 @@ export async function init({ page, filtros = [], render }) {
   };
   const form = document.querySelector('form.filters');
   form.insertAdjacentHTML('afterbegin',
-    `<label class="fl">Periodo<select name="p">${opts(periodos.map((p) => [p.quincena_corte, qLabel(p.quincena_corte) + (p.con_pago ? '' : ' · sin pago')]), sel.p)}</select></label>`
+    `<label class="fl">Periodo<select name="p">${opts(periodos.map((p) => [p.mes, mLabel(p.mes) + (!p.pedidos_completo ? ' · parcial' : !p.liq_completo ? ' · liquidación parcial' : '')]), sel.p)}</select></label>`
     + filtros.map((k) => `<label class="fl">${lists[k][0]}<select name="${k}"><option value="">Todos</option>${opts(lists[k][1], sel[k])}</select></label>`).join(''));
 
   const run = async () => {
     const fd = Object.fromEntries(new FormData(form));
-    const i = Math.max(0, periodos.findIndex((p) => p.quincena_corte === fd.p));
+    const i = Math.max(0, periodos.findIndex((p) => p.mes === fd.p));
     const periodo = periodos[i], prev = periodos[i + 1];
     const keep = Object.fromEntries(Object.entries(fd).filter(([k, v]) => v && (k === 'p' || filtros.includes(k))));
     history.replaceState(null, '', '?' + new URLSearchParams(keep));
@@ -112,10 +111,10 @@ export async function init({ page, filtros = [], render }) {
       periodo, prev, periodos,
       params: { desde: periodo.desde, hasta: periodo.hasta, ...Object.fromEntries(filtros.map((k) => [k, fd[k] || null])) },
     };
-    ctx.label = `${qLabel(periodo.quincena_corte)} · ${dLabel(periodo.desde)} – ${dLabel(periodo.hasta)}`;
+    ctx.label = mLabel(periodo.mes) + (!periodo.pedidos_completo ? ' (mes en curso, parcial)' : !periodo.liq_completo ? ' (liquidación parcial)' : '');
     document.querySelectorAll('[data-periodo]').forEach((el) => { el.textContent = ctx.label; });
     if (filtros.includes('cliente')) {
-      // Grey out clients with no pedidos or liquidación in this quincena.
+      // Grey out clients with no pedidos or liquidación in this month.
       const con = new Set((await q('clientes_periodo')).rows.map((r) => String(r.cliente_id)));
       form.querySelectorAll('select[name=cliente] option[value]:not([value=""])').forEach((o) => {
         o.disabled = !con.has(o.value) && !o.selected;
@@ -129,29 +128,34 @@ export async function init({ page, filtros = [], render }) {
   await run();
 }
 
-/** Same query for the previous quincena (for deltas). */
+/** Same query for the previous month (for deltas). */
 export const qPrev = (name) => (ctx.prev ? q(name, { desde: ctx.prev.desde, hasta: ctx.prev.hasta }) : Promise.resolve({ rows: [] }));
 
 // --- Charts ------------------------------------------------------------------
-/** Grouped vertical bars. series: [{label, color, values[]}], cats: string[]. Values in pesos, axis in millions. */
-export function barsSVG(cats, series) {
+/**
+ * Grouped vertical bars. series: [{label, color, values[], parcial?[]}], cats: string[].
+ * unit 'M' = pesos with the axis in millions, 'n' = plain counts. parcial[i] draws that bar faded and dashed.
+ */
+export function barsSVG(cats, series, { unit = 'M' } = {}) {
   const W = 640, H = 250, L = 50, B = 220, T = 20;
+  const div = unit === 'M' ? 1e6 : 1, show = unit === 'M' ? fmt.M : fmt.n;
   const max = Math.max(1, ...series.flatMap((s) => s.values.map((v) => v ?? 0)));
-  const step = 10 ** Math.floor(Math.log10(max / 1e6 / 4 || 1)) * 1e6;
+  const step = 10 ** Math.floor(Math.log10(max / div / 4 || 1)) * div;
   const top = Math.ceil(max / step / 4) * step * 4 || 1;
   const y = (v) => B - ((B - T) * v) / top;
   const gw = (W - L - 10) / cats.length, bw = Math.min(28, (gw - 12) / series.length);
   let s = `<svg viewBox="0 0 ${W} ${H}" role="img" style="width:100%;height:auto" font-family="Poppins, sans-serif" font-size="11">`;
   for (let i = 0; i <= 4; i++) {
     const v = (top * i) / 4;
-    s += `<line x1="${L}" x2="${W - 10}" y1="${y(v)}" y2="${y(v)}" stroke="${i ? '#1d3a78' : '#3a5a99'}"/><text x="${L - 8}" y="${y(v) + 4}" fill="#8fa3c8" text-anchor="end">${nf(v / 1e6)}</text>`;
+    s += `<line x1="${L}" x2="${W - 10}" y1="${y(v)}" y2="${y(v)}" stroke="${i ? '#1d3a78' : '#3a5a99'}"/><text x="${L - 8}" y="${y(v) + 4}" fill="#8fa3c8" text-anchor="end">${nf(v / div)}</text>`;
   }
   cats.forEach((c, i) => {
     const x0 = L + gw * i + (gw - bw * series.length) / 2;
     series.forEach((se, j) => {
       const v = se.values[i];
       if (v == null) return;
-      s += `<rect x="${x0 + j * bw}" y="${y(v)}" width="${bw - 2}" height="${B - y(v)}" rx="4" fill="${se.color}"><title>${esc(c)} · ${esc(se.label)} ${fmt.M(v)}</title></rect>`;
+      const p = se.parcial?.[i] ? ` fill-opacity="0.4" stroke="${se.color}" stroke-dasharray="3 3"` : '';
+      s += `<rect x="${x0 + j * bw}" y="${y(v)}" width="${bw - 2}" height="${B - y(v)}" rx="4" fill="${se.color}"${p}><title>${esc(c)} · ${esc(se.label)} ${show(v)}${se.parcial?.[i] ? ' (parcial)' : ''}</title></rect>`;
     });
     s += `<text x="${L + gw * i + gw / 2}" y="240" fill="#a9b8d6" text-anchor="middle">${esc(c)}</text>`;
   });
