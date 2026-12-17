@@ -7,6 +7,10 @@ SELECT f.tipo_orden, GROUPING(f.tipo_orden) = 1 AS es_total, count(*) AS pedidos
     FILTER (WHERE f.ts_creacion_wuala >= f.ts_creacion_cliente) AS integracion_min,
   percentile_cont(0.9) WITHIN GROUP (ORDER BY extract(epoch FROM f.ts_creacion_wuala - f.ts_creacion_cliente) / 60)
     FILTER (WHERE f.ts_creacion_wuala >= f.ts_creacion_cliente) AS integracion_p90,
+  -- Creation -> start of picking: without it the stages skip ~half an hour of the total.
+  percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM f.ts_inicio_picking - f.ts_creacion_wuala) / 60)
+    FILTER (WHERE f.ts_inicio_picking >= f.ts_creacion_wuala) AS espera_alistamiento_min,
+  count(*) FILTER (WHERE f.ts_inicio_picking >= f.ts_creacion_wuala) AS con_espera_alistamiento,
   percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM f.ts_fin_picking - f.ts_inicio_picking) / 60)
     FILTER (WHERE f.ts_fin_picking >= f.ts_inicio_picking) AS alistamiento_min,
   percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM f.ts_inicio_tracking - f.ts_fin_picking) / 60)

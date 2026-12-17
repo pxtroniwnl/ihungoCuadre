@@ -29,6 +29,8 @@
 <li><code>es_cancelado</code> viene vacío en jul, oct y dic 2026; <code>es_transferido</code> solo se marca en pedidos cancelados.</li>
 <li>La liquidación cubre menos asociados que los turnos (ej. 26 oct – 10 nov: 210 de 369): costo de liquidación y costo por pedido están subestimados.</li>
 <li>La fuente copia <code>ts_fin_picking</code> en <code>ts_inicio_tracking</code> en la mayoría de los pedidos, y <code>minutos_totales</code> no coincide con los timestamps: el tablero recalcula el total desde los timestamps.</li>
+<li>Tiempos por etapa: son medianas, así que no suman exacto el tiempo total. Unos 2.500 pedidos al mes tienen el inicio de alistamiento antes de la creación en Wuala; quedan fuera de esa etapa.</li>
+<li>Los ratios por PDV o regional con menos de 100 pedidos o 50 horas se muestran como «—»: con tan poco volumen no son representativos.</li>
 <li>Todo se analiza por mes calendario (1 al último día). La liquidación viene por día, así que el liquidado de un mes no coincide con el total de una planilla quincenal de pago (corte 26–10 / 11–25).</li>
 <li>Para que facturado y liquidado empaten mes a mes, el ETL debe cargar <code>dw.fact_facturacion</code> con fecha por día o por mes calendario, no un total quincenal en una sola fecha. Un test (<code>test_facturacion_does_not_cross_months</code>) lo vigila.</li>
 <li><code>dw.meta_kpi</code> no existe: las metas de los semáforos están fijas en <code>web/js/common.js</code>.</li>
