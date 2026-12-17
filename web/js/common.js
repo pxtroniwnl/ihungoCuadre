@@ -1,11 +1,12 @@
 // Shared helpers for every Cuadre page: nav, filters, API, formatting, small SVG/HTML charts.
 
+// [href, title, inline SVG icon paths (24x24, stroked)]
 const PAGES = [
-  ['index.html', 'Portada ejecutiva'],
-  ['rentabilidad.html', 'Rentabilidad y clientes'],
-  ['operacion.html', 'Operación y plataforma'],
-  ['detalle.html', 'Detalle operativo'],
-  ['consultas.html', 'Consultas a la base'],
+  ['index.html', 'Portada ejecutiva', '<rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/>'],
+  ['rentabilidad.html', 'Rentabilidad y clientes', '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>'],
+  ['operacion.html', 'Operación y plataforma', '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>'],
+  ['detalle.html', 'Detalle operativo', '<path d="M3 9l1.5-5h15L21 9"/><path d="M4 9v11h16V9"/><path d="M9 20v-6h6v6"/>'],
+  ['consultas.html', 'Consultas a la base', '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>'],
 ];
 
 // shortcut: goals hardcoded from the design, until dw.meta_kpi exists in the ETL.
@@ -80,8 +81,9 @@ export function q(name, over = {}) {
 export async function init({ page, filtros = [], render }) {
   const url = new URLSearchParams(location.search);
   const nav = document.querySelector('nav.nav');
-  nav.innerHTML = `<div class="brand"><b>Cuadre</b><span>by ihungo</span></div>`
-    + PAGES.map(([h, t]) => `<a href="${h}" ${h === page ? 'aria-current="page"' : ''}>${t}</a>`).join('')
+  const link = ([h, t, ico]) => `<a href="${h}" ${h === page ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${ico}</svg>${t}</a>`;
+  nav.innerHTML = `<div class="brand"><img src="img/ihungo-icon.png" alt="Logo de ihungo"><div><b>ihungo</b><span>Cuadre</span></div></div>`
+    + PAGES.slice(0, -1).map(link).join('') + '<div class="sep"></div>' + link(PAGES.at(-1))
     + `<div class="foot" id="salud">Fuente: base ihungo-etl</div>`;
   nav.addEventListener('click', (e) => { const a = e.target.closest('a'); if (a) a.href = a.getAttribute('href') + location.search; });
 
@@ -139,7 +141,7 @@ export const qPrev = (name) => (ctx.prev ? q(name, { desde: ctx.prev.desde, hast
  * Grouped vertical bars. series: [{label, color, values[], parcial?[]}], cats: string[].
  * unit 'M' = pesos with the axis in millions, 'n' = plain counts. parcial[i] draws that bar faded and dashed.
  */
-export function barsSVG(cats, series, { unit = 'M' } = {}) {
+export function barsSVG(cats, series, { unit = 'M', hi = -1 } = {}) {
   const W = 640, H = 250, L = 50, B = 220, T = 20;
   const div = unit === 'M' ? 1e6 : 1, show = unit === 'M' ? fmt.M : fmt.n;
   const max = Math.max(1, ...series.flatMap((s) => s.values.map((v) => v ?? 0)));
@@ -150,17 +152,19 @@ export function barsSVG(cats, series, { unit = 'M' } = {}) {
   let s = `<svg viewBox="0 0 ${W} ${H}" role="img" style="width:100%;height:auto" font-family="Poppins, sans-serif" font-size="11">`;
   for (let i = 0; i <= 4; i++) {
     const v = (top * i) / 4;
-    s += `<line x1="${L}" x2="${W - 10}" y1="${y(v)}" y2="${y(v)}" stroke="${i ? '#1d3a78' : '#3a5a99'}"/><text x="${L - 8}" y="${y(v) + 4}" fill="#8fa3c8" text-anchor="end">${nf(v / div)}</text>`;
+    s += `<line x1="${L}" x2="${W - 10}" y1="${y(v)}" y2="${y(v)}" stroke="${i ? '#2f3036' : '#45464f'}"/><text x="${L - 8}" y="${y(v) + 4}" fill="#858691" text-anchor="end">${nf(v / div)}</text>`;
   }
   cats.forEach((c, i) => {
     const x0 = L + gw * i + (gw - bw * series.length) / 2;
     series.forEach((se, j) => {
       const v = se.values[i];
       if (v == null) return;
-      const p = se.parcial?.[i] ? ` fill-opacity="0.4" stroke="${se.color}" stroke-dasharray="3 3"` : '';
-      s += `<rect x="${x0 + j * bw}" y="${y(v)}" width="${bw - 2}" height="${B - y(v)}" rx="4" fill="${se.color}"${p}><title>${esc(c)} · ${esc(se.label)} ${show(v)}${se.parcial?.[i] ? ' (parcial)' : ''}</title></rect>`;
+      // Single series + hi: only the selected category keeps its color, the rest go neutral (one bar tells the story).
+      const col = series.length === 1 && hi >= 0 && i !== hi ? '#45464f' : se.color;
+      const p = se.parcial?.[i] ? ` fill-opacity="0.4" stroke="${col}" stroke-dasharray="3 3"` : '';
+      s += `<rect x="${x0 + j * bw}" y="${y(v)}" width="${bw - 2}" height="${B - y(v)}" rx="4" fill="${col}"${p}><title>${esc(c)} · ${esc(se.label)} ${show(v)}${se.parcial?.[i] ? ' (parcial)' : ''}</title></rect>`;
     });
-    s += `<text x="${L + gw * i + gw / 2}" y="240" fill="#a9b8d6" text-anchor="middle">${esc(c)}</text>`;
+    s += `<text x="${L + gw * i + gw / 2}" y="240" fill="#9a9ba6" text-anchor="middle">${esc(c)}</text>`;
   });
   return s + '</svg>';
 }
@@ -183,36 +187,47 @@ export function scatterSVG(points, { xLabel, yLabel, xFmt = fmt.n, yFmt = fmt.n,
   let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(yLabel)} contra ${esc(xLabel)}" style="width:100%;height:auto" font-family="Poppins, sans-serif" font-size="10">`;
   for (let i = 0; i <= 4; i++) {  // recessive grid, 5 ticks per axis
     const yv = y0 + ((y1 - y0) * i) / 4, xv = x0 + ((x1 - x0) * i) / 4, xr = logX ? 10 ** xv : xv;
-    s += `<line x1="${L}" x2="${W - R}" y1="${sy(yv)}" y2="${sy(yv)}" stroke="#1d3a78"/><text x="${L - 6}" y="${sy(yv) + 3}" fill="#8fa3c8" text-anchor="end">${esc(yFmt(yv))}</text>`;
-    s += `<text x="${L + ((W - L - R) * i) / 4}" y="${B + 14}" fill="#8fa3c8" text-anchor="middle">${esc(xFmt(xr))}</text>`;
+    s += `<line x1="${L}" x2="${W - R}" y1="${sy(yv)}" y2="${sy(yv)}" stroke="#2f3036"/><text x="${L - 6}" y="${sy(yv) + 3}" fill="#858691" text-anchor="end">${esc(yFmt(yv))}</text>`;
+    s += `<text x="${L + ((W - L - R) * i) / 4}" y="${B + 14}" fill="#858691" text-anchor="middle">${esc(xFmt(xr))}</text>`;
   }
-  s += `<line x1="${L}" x2="${W - R}" y1="${B}" y2="${B}" stroke="#3a5a99"/>`;
-  s += `<text x="${(L + W - R) / 2}" y="${H - 6}" fill="#a9b8d6" text-anchor="middle">${esc(xLabel)}${logX ? ' (escala log)' : ''}</text>`;
-  s += `<text transform="translate(12 ${(T + B) / 2}) rotate(-90)" fill="#a9b8d6" text-anchor="middle">${esc(yLabel)}</text>`;
+  s += `<line x1="${L}" x2="${W - R}" y1="${B}" y2="${B}" stroke="#45464f"/>`;
+  s += `<text x="${(L + W - R) / 2}" y="${H - 6}" fill="#9a9ba6" text-anchor="middle">${esc(xLabel)}${logX ? ' (escala log)' : ''}</text>`;
+  s += `<text transform="translate(12 ${(T + B) / 2}) rotate(-90)" fill="#9a9ba6" text-anchor="middle">${esc(yLabel)}</text>`;
   const clip = `<clipPath id="c${W}${pts.length}${Math.round(y1)}"><rect x="${L}" y="${T}" width="${W - L - R}" height="${B - T}"/></clipPath>`;
   s += clip;
   for (const r of refs) {  // dashed target lines with a direct label
-    const st = 'stroke="#fe7919" stroke-opacity="0.7" stroke-dasharray="4 4"';
-    if (r.x != null) s += `<line x1="${sx(r.x)}" x2="${sx(r.x)}" y1="${T}" y2="${B}" ${st}/><text x="${sx(r.x) + (sx(r.x) > W - 80 ? -4 : 4)}" y="${T + 10}" fill="#ffb27a" text-anchor="${sx(r.x) > W - 80 ? 'end' : 'start'}">${esc(r.label)}</text>`;
-    if (r.y != null) s += `<line x1="${L}" x2="${W - R}" y1="${sy(r.y)}" y2="${sy(r.y)}" ${st}/><text x="${W - R - 4}" y="${sy(r.y) - 4}" fill="#ffb27a" text-anchor="end">${esc(r.label)}</text>`;
+    const st = 'stroke="#f28c00" stroke-opacity="0.7" stroke-dasharray="4 4"';
+    if (r.x != null) s += `<line x1="${sx(r.x)}" x2="${sx(r.x)}" y1="${T}" y2="${B}" ${st}/><text x="${sx(r.x) + (sx(r.x) > W - 80 ? -4 : 4)}" y="${T + 10}" fill="#ffb45c" text-anchor="${sx(r.x) > W - 80 ? 'end' : 'start'}">${esc(r.label)}</text>`;
+    if (r.y != null) s += `<line x1="${L}" x2="${W - R}" y1="${sy(r.y)}" y2="${sy(r.y)}" ${st}/><text x="${W - R - 4}" y="${sy(r.y) - 4}" fill="#ffb45c" text-anchor="end">${esc(r.label)}</text>`;
     if (r.k != null) {
       const xa = logX ? 10 ** x0 : Math.max(x0, 0), xb = logX ? 10 ** x1 : x1;
       s += `<line clip-path="url(#c${W}${pts.length}${Math.round(y1)})" x1="${sx(xa)}" x2="${sx(xb)}" y1="${sy(r.k * xa)}" y2="${sy(r.k * xb)}" ${st}/>`;
-      s += `<text x="${W - R - 4}" y="${Math.max(T + 10, sy(r.k * xb) + 12)}" fill="#ffb27a" text-anchor="end">${esc(r.label)}</text>`;
+      s += `<text x="${W - R - 4}" y="${Math.max(T + 10, sy(r.k * xb) + 12)}" fill="#ffb45c" text-anchor="end">${esc(r.label)}</text>`;
     }
   }
-  if (corner) s += `<text x="${W - R - 4}" y="${T + 22}" fill="#8fa3c8" text-anchor="end" font-style="italic">${esc(corner)}</text>`;
+  if (corner) s += `<text x="${W - R - 4}" y="${T + 22}" fill="#858691" text-anchor="end" font-style="italic">${esc(corner)}</text>`;
   const placed = [];  // direct labels skip spots already taken, so names never overlap
   // Highlighted points drawn last so they sit on top; 2px surface ring separates overlaps; wide transparent hit target.
   for (const p of [...pts].sort((a, b) => (a.hi === b.hi ? (b.r ?? 0) - (a.r ?? 0) : a.hi ? 1 : -1))) {
     const cx = sx(p.x), cy = sy(p.y), rr = rad(p);
     s += `<g><title>${esc(p.label)} · ${esc(xLabel)}: ${esc(xFmt(p.x))} · ${esc(yLabel)}: ${esc(yFmt(p.y))}</title>`
-      + `<circle cx="${cx}" cy="${cy}" r="${rr}" fill="${p.hi ? '#fe7919' : '#8fbaff'}" fill-opacity="${p.hi ? 1 : 0.75}" stroke="#0a204f" stroke-width="2"/>`
+      + `<circle cx="${cx}" cy="${cy}" r="${rr}" fill="${p.hi ? '#f28c00' : '#6fb6e6'}" fill-opacity="${p.hi ? 1 : 0.75}" stroke="#232429" stroke-width="2"/>`
       + `<circle cx="${cx}" cy="${cy}" r="${Math.max(rr + 4, 9)}" fill="transparent"/></g>`;
     const right = cx <= W - 110, lx = right ? cx + rr + 3 : cx - rr - 3;
-    if (p.tag && !placed.some(([px, py]) => Math.abs(px - lx) < 110 && Math.abs(py - cy) < 12) && placed.push([lx, cy])) s += `<text x="${lx}" y="${cy + 3}" fill="#e6ecf7" text-anchor="${right ? 'start' : 'end'}" paint-order="stroke" stroke="#0a204f" stroke-width="3">${esc(p.tag)}</text>`;
+    if (p.tag && !placed.some(([px, py]) => Math.abs(px - lx) < 110 && Math.abs(py - cy) < 12) && placed.push([lx, cy])) s += `<text x="${lx}" y="${cy + 3}" fill="#e8e8ee" text-anchor="${right ? 'start' : 'end'}" paint-order="stroke" stroke="#232429" stroke-width="3">${esc(p.tag)}</text>`;
   }
   return s + '</svg>';
+}
+
+/** Progress ring toward a goal (higher is better). frac = value / goal, capped at 1. */
+export function ring(frac, center, label, sub) {
+  const R = 40, C = 2 * Math.PI * R, f = Math.max(0, Math.min(1, frac ?? 0)), id = `rg${Math.random().toString(36).slice(2, 8)}`;
+  return `<div class="ring"><svg viewBox="0 0 104 104" width="112" height="112" role="img" aria-label="${esc(label)}: ${esc(center)}">`
+    + `<defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1e90d6"/><stop offset="1" stop-color="#f28c00"/></linearGradient></defs>`
+    + `<circle cx="52" cy="52" r="${R}" fill="none" stroke="#2c2d33" stroke-width="9"/>`
+    + `<circle cx="52" cy="52" r="${R}" fill="none" stroke="url(#${id})" stroke-width="9" stroke-linecap="round" stroke-dasharray="${C * f} ${C}" transform="rotate(-90 52 52)"/>`
+    + `<text x="52" y="57" text-anchor="middle" fill="#f4f4f7" font-family="Poppins,sans-serif" font-size="17" font-weight="600">${esc(center)}</text></svg>`
+    + `<span>${esc(label)}</span><span class="muted">${esc(sub)}</span></div>`;
 }
 
 /** Slice-and-dice treemap layout in percent units. items: [{v, ...}] sorted desc. */
@@ -233,7 +248,7 @@ export const tmBox = (r, inner, style) => `<div title="${esc(r.title ?? '')}" st
 
 /** Horizontal bar rows. rows: [{n, v, txt, color}] */
 export function hbars(rows, max = Math.max(...rows.map((r) => Math.abs(r.v ?? 0)), 1)) {
-  return rows.map((r) => `<div class="hbar"><span>${esc(r.n)}</span><div class="bar"><div style="width:${(100 * Math.abs(r.v ?? 0)) / max}%;background:${r.color ?? '#ef7322'}"></div></div><span>${esc(r.txt)}</span></div>`).join('');
+  return rows.map((r) => `<div class="hbar"><span>${esc(r.n)}</span><div class="bar"><div style="width:${(100 * Math.abs(r.v ?? 0)) / max}%;background:${r.color ?? '#f28c00'}"></div></div><span>${esc(r.txt)}</span></div>`).join('');
 }
 
 export function toCSV(rows) {
