@@ -114,6 +114,14 @@ export async function init({ page, filtros = [], render }) {
     };
     ctx.label = `${qLabel(periodo.quincena_corte)} · ${dLabel(periodo.desde)} – ${dLabel(periodo.hasta)}`;
     document.querySelectorAll('[data-periodo]').forEach((el) => { el.textContent = ctx.label; });
+    if (filtros.includes('cliente')) {
+      // Grey out clients with no pedidos or liquidación in this quincena.
+      const con = new Set((await q('clientes_periodo')).rows.map((r) => String(r.cliente_id)));
+      form.querySelectorAll('select[name=cliente] option[value]:not([value=""])').forEach((o) => {
+        o.disabled = !con.has(o.value) && !o.selected;
+        o.textContent = o.textContent.replace(/ · sin datos$/, '') + (con.has(o.value) ? '' : ' · sin datos');
+      });
+    }
     try { await render(ctx); } catch (e) { console.error(e); document.querySelector('main').insertAdjacentHTML('beforeend', `<p class="err">Error al consultar: ${esc(e.message)}</p>`); }
   };
   form.addEventListener('change', run);

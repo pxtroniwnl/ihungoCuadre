@@ -46,27 +46,27 @@
 import { init, q, fmt, estado, chip, metaTxt, esc } from './js/common.js';
 
 const DIAS = ['LUNES', 'MARTES', 'MIERCOLES', 'JUEVES', 'VIERNES', 'SABADO', 'DOMINGO'];
-const card = (n, v, m, key, val) => `<article class="card"><h2 class="kn">${n}</h2><div class="kv">${v}</div><div class="row"><span class="muted">${esc(m)}</span>${chip(estado(key, val))}</div></article>`;
+const card = (n, v, m, key, val, sinDato) => `<article class="card"><h2 class="kn">${n}</h2><div class="kv">${sinDato ? '—' : v}</div><div class="row"><span class="muted">${esc(sinDato ? 'La fuente no marca cancelados en este periodo' : m)}</span>${sinDato ? chip('riesgo', 'Sin dato') : chip(estado(key, val))}</div></article>`;
 
 init({ page: 'operacion.html', filtros: ['cliente', 'regional'], render: async () => {
   const [e, p, h, c] = (await Promise.all([q('q07_etapas'), q('q03_pedidos'), q('q10_demanda'), q('q11_capacidad')])).map((x) => x.rows);
   const t = e.find((x) => x.es_total) ?? {}, o = p[0] ?? {};
   document.getElementById('kpis').innerHTML = [
-    card('Tiempo total de entrega', fmt.min(t.total_p50), `p90: ${fmt.min(t.total_p90)} · ${metaTxt('total_p50', (x) => x + ' min')}`, 'total_p50', t.total_p50),
-    card('Tasa de cancelación', fmt.pct(o.cancelacion_pct), metaTxt('cancelacion_pct', (x) => x + ' %'), 'cancelacion_pct', o.cancelacion_pct),
-    card('Pedidos transferidos', fmt.pct(o.transferidos_pct), metaTxt('transferidos_pct', (x) => x + ' %'), 'transferidos_pct', o.transferidos_pct),
-    card('Demora de integración', fmt.min(t.integracion_min), metaTxt('integracion_min', (x) => x + ' min'), 'integracion_min', t.integracion_min),
+    card('Tiempo total de entrega', fmt.min(t.total_p50), `p90: ${fmt.min(t.total_p90)} · ${metaTxt('total_p50', (x) => x + ' min')} · ${fmt.n(t.con_total)} de ${fmt.n(t.pedidos)} pedidos con tiempos válidos`, 'total_p50', t.total_p50),
+    card('Tasa de cancelación', fmt.pct(o.cancelacion_pct), metaTxt('cancelacion_pct', (x) => x + ' %'), 'cancelacion_pct', o.cancelacion_pct, o.sin_marca_cancelacion),
+    card('Cancelados por transferencia', fmt.pct(o.transferidos_pct), metaTxt('transferidos_pct', (x) => x + ' %'), 'transferidos_pct', o.transferidos_pct, o.sin_marca_cancelacion),
+    card('Demora de integración', fmt.min(t.integracion_min), `${metaTxt('integracion_min', (x) => x + ' min')} · solo ${fmt.n(t.con_integracion)} pedidos traen hora del cliente`, 'integracion_min', t.integracion_min),
   ].join('');
 
-  const et = [['Integración cliente → Wuala', t.integracion_min, '#c3dbff'], ['Alistamiento en tienda', t.alistamiento_min, '#8fbaff'], ['Espera de despacho', t.espera_despacho_min, '#5b9dff'], ['Ruta hasta el cliente', t.ruta_min, '#2f6fd6']];
+  const et = [['Integración cliente → Wuala', t.integracion_min, '#c3dbff', t.con_integracion], ['Alistamiento en tienda', t.alistamiento_min, '#8fbaff'], ['Espera de despacho', t.espera_despacho_min, '#5b9dff', t.con_espera], ['Ruta hasta el cliente', t.ruta_min, '#2f6fd6']];
   const sum = et.reduce((a, x) => a + Math.max(0, x[1] ?? 0), 0) || 1;
   const mayor = [...et].sort((a, b) => (b[1] ?? 0) - (a[1] ?? 0))[0];
   document.getElementById('et-tit').textContent = `${mayor[0]} es la etapa más larga: ${fmt.pct(100 * (mayor[1] ?? 0) / sum, 0)} del tiempo`;
   document.getElementById('et-sub').textContent = `Mediana por etapa · ${fmt.min(t.total_p50)} de punta a punta · ${fmt.n(t.pedidos)} pedidos`;
   document.getElementById('etapas').innerHTML = `<div role="img" aria-label="Mediana por etapa" style="display:flex;gap:2px;height:28px;border-radius:8px;overflow:hidden">`
     + et.map(([n, v, col]) => `<div title="${n} ${fmt.min(v)}" style="flex:${Math.max(0, v ?? 0)} 1 0;background:${col}"></div>`).join('') + '</div>'
-    + `<div class="grid g4" style="margin-top:12px">` + et.map(([n, v, col]) => `<div style="display:flex;flex-direction:column;gap:2px;font-size:13px"><span style="color:#c5d1e8"><span class="sw" style="background:${col}"></span>${n}</span><strong style="font-size:18px">${fmt.min(v)}</strong><span class="muted">${fmt.pct(100 * Math.max(0, v ?? 0) / sum, 0)} del total</span></div>`).join('') + '</div>'
-    + '<p class="muted">Medianas independientes por etapa: no suman exactamente el total. Una etapa en 0 suele indicar timestamps iguales en la fuente.</p>';
+    + `<div class="grid g4" style="margin-top:12px">` + et.map(([n, v, col, cob]) => `<div style="display:flex;flex-direction:column;gap:2px;font-size:13px"><span style="color:#c5d1e8"><span class="sw" style="background:${col}"></span>${n}</span><strong style="font-size:18px">${fmt.min(v)}</strong><span class="muted">${fmt.pct(100 * Math.max(0, v ?? 0) / sum, 0)} del total${cob != null ? ` · ${fmt.n(cob)} pedidos con dato` : ''}</span></div>`).join('') + '</div>'
+    + '<p class="muted">Medianas independientes por etapa: no suman el total. Solo cuentan intervalos válidos: la fuente suele copiar el fin del alistamiento como inicio de la ruta, así que la espera de despacho casi nunca tiene dato. El total va de la creación en Wuala a la entrega, sin tiempos negativos ni de más de 24 h.</p>';
 
   const horas = [...new Set(h.map((x) => x.hora))].sort((a, b) => a - b);
   const lo = Math.min(...horas), hi = Math.max(...horas);
@@ -88,9 +88,9 @@ init({ page: 'operacion.html', filtros: ['cliente', 'regional'], render: async (
   const cls = (v) => ({ riesgo: 'warn', bajo: 'bad' }[estado('cumplimiento_turnos', v)] ?? '');
   const peorR = [...c].filter((x) => x.programadas > 100).sort((a, b) => a.cumplimiento_turnos - b.cumplimiento_turnos)[0];
   if (peorR) document.getElementById('cap-tit').textContent = `${peorR.regional} cumple menos turnos: ${fmt.pct(peorR.cumplimiento_turnos)}`;
-  document.getElementById('cap').innerHTML = `<table class="t" style="min-width:720px"><thead><tr><th>Regional</th><th class="n">Programadas</th><th class="n">Ejecutadas</th><th class="n">Cumplimiento de turnos</th><th class="n">Turnos de apoyo</th><th class="n">Horas de más</th><th class="n">Pedidos / hora</th></tr></thead><tbody>`
+  document.getElementById('cap').innerHTML = `<table class="t" style="min-width:720px"><thead><tr><th>Regional</th><th class="n">Programadas</th><th class="n">Ejecutadas</th><th class="n">Cumplimiento de turnos</th><th class="n">Turnos de apoyo</th><th class="n">Horas de más</th><th class="n">Pedidos / hora domiciliario</th></tr></thead><tbody>`
     + c.map((x) => `<tr><th scope="row">${esc(x.regional)}</th><td class="n">${fmt.n(x.programadas)}</td><td class="n">${fmt.n(x.ejecutadas)}</td><td class="n ${cls(x.cumplimiento_turnos)}">${fmt.pct(x.cumplimiento_turnos)}</td><td class="n">${fmt.pct(x.apoyo_pct)}</td><td class="n">${fmt.n(x.horas_de_mas)}</td><td class="n">${fmt.n(x.pedidos_por_hora, 2)}</td></tr>`).join('')
-    + `</tbody><tfoot><tr><th scope="row">Total</th><td class="n">${fmt.n(prog)}</td><td class="n">${fmt.n(ejec)}</td><td class="n">${fmt.pct(100 * ejec / (prog || 1))}</td><td class="n">${fmt.pct(100 * apoyo / (ejec || 1))}</td><td class="n">${fmt.n(S('horas_de_mas'))}</td><td class="n">${fmt.n(S('pedidos') / (ejec || 1), 2)}</td></tr></tfoot></table>`;
+    + `</tbody><tfoot><tr><th scope="row">Total</th><td class="n">${fmt.n(prog)}</td><td class="n">${fmt.n(ejec)}</td><td class="n">${fmt.pct(100 * ejec / (prog || 1))}</td><td class="n">${fmt.pct(100 * apoyo / (ejec || 1))}</td><td class="n">${fmt.n(S('horas_de_mas'))}</td><td class="n">${fmt.n(S('pedidos') / (S('ejecutadas_dom') || 1), 2)}</td></tr></tfoot></table>`;
 } });
 </script>
 </body>

@@ -48,9 +48,9 @@ init({ page: 'rentabilidad.html', filtros: ['cliente', 'programa'], render: asyn
   const m = d[0] ?? {}, gt = g.find((x) => x.es_total) ?? {}, top = g.filter((x) => !x.es_total);
   document.getElementById('cards').innerHTML = [
     k('Cobro por pedidos', fmt.M(m.cobro_pedidos), `Solo ${fmt.pct(m.cobro_cobertura_pct)} de los pedidos traen valor de cobro`, chip('riesgo', 'Cobertura baja')),
-    k('Pagado a asociados', fmt.M(m.pagado), `${fmt.n(m.entregados)} pedidos · ${fmt.money(m.costo_por_pedido)} por pedido`),
+    k('Pagado a asociados', fmt.M(m.pagado), `Cubre ${fmt.n(m.asociados_liq)} de ${fmt.n(m.asociados_turno)} asociados con turno`, m.asociados_liq < m.asociados_turno ? chip('riesgo', 'Parcial') : ''),
     k('Sobrecosto por garantizado', fmt.M(gt.sobrecosto), 'Pagado por horas sin producción', chip('ola', 'Parcial')),
-    k('Días pagados por garantizado', fmt.pct(gt.dias_garantizado_pct), metaTxt('dias_garantizado_pct', (x) => x + ' % de los días'), chip(estado('dias_garantizado_pct', gt.dias_garantizado_pct))),
+    k('Días pagados por garantizado', fmt.pct(gt.dias_garantizado_pct), metaTxt('dias_garantizado_pct', (x) => x + ' % de los asociado-día'), chip(estado('dias_garantizado_pct', gt.dias_garantizado_pct))),
   ].join('');
 
   const conFact = r.some((x) => x.facturado != null);

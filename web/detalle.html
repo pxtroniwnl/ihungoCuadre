@@ -53,7 +53,7 @@ const pintarTabla = () => {
   const rows = filtrar(), show = rows.slice(0, 15);
   document.getElementById('pdv-sub').textContent = `${show.length} de ${rows.length} PDV · ordenado por horas ejecutadas`;
   const warn = (v) => (v > 16000 ? (v > 17500 ? 'bad' : 'warn') : '');
-  document.getElementById('pdv').innerHTML = `<table class="t" style="min-width:980px"><thead><tr><th>PDV</th><th>Regional</th><th class="n">Horas ejecutadas</th><th class="n">Nocturnas</th><th class="n">Asociados activos</th><th class="n">Pedidos / asociado-día</th><th class="n">Alta demanda</th><th class="n">Km / pedido</th><th class="n">Km adic.</th><th class="n">Costo / hora</th></tr></thead><tbody>`
+  document.getElementById('pdv').innerHTML = `<table class="t" style="min-width:980px"><thead><tr><th>PDV</th><th>Regional</th><th class="n">Horas ejecutadas</th><th class="n">Nocturnas</th><th class="n">Asociados activos</th><th class="n">Pedidos / asociado-día</th><th class="n">Alta demanda</th><th class="n">Km / pedido</th><th class="n">Km adic.</th><th class="n" title="valor_total_horas / horas ejecutadas de fact_turno; puede no coincidir con la liquidación">Costo / hora (turnos)</th></tr></thead><tbody>`
     + show.map((x) => `<tr><th scope="row">${esc(x.tienda ?? x.codigo_pdv)}${x.es_virtual ? ' (virtual)' : ''}</th><td>${esc(x.regional)}</td><td class="n">${fmt.n(x.horas)}</td><td class="n">${fmt.pct(x.nocturnas_pct, 0)}</td><td class="n">${fmt.n(x.asociados)}</td><td class="n">${fmt.n(x.pedidos_asociado_dia, 1)}</td><td class="n">${fmt.pct(x.alta_demanda_pct, 0)}</td><td class="n">${fmt.n(x.km_pedido, 1)}</td><td class="n">${fmt.pct(x.km_adic_pct, 0)}</td><td class="n ${warn(x.costo_hora)}">${fmt.money(x.costo_hora)}</td></tr>`).join('')
     + '</tbody></table>';
 };
@@ -84,17 +84,16 @@ init({ page: 'detalle.html', filtros: ['cliente', 'regional'], render: async () 
   }).join('');
 
   const p = pg[0] ?? {};
-  const comps = [['Horas', p.horas], ['Pedidos', p.pedidos], ['Especiales', p.especiales], ['Km adicional', p.km_adicional], ['Descuentos', p.descuentos]].filter(([, v]) => v != null);
-  // valor_pagado != sum of concepts in the source, so shares are over the concepts' total.
-  const base = comps.reduce((a, [, v]) => a + Math.abs(v), 0) || 1;
+  const comps = [['Base por horas', p.horas], ['Base por pedidos', p.pedidos], ['Especiales', p.especiales], ['Km adicional', p.km_adicional], ['Descuentos', p.descuentos]].filter(([, v]) => v != null);
+  const base = p.pagado || 1; // q12 attributes each row's base pay once, so the parts add up to pagado
   document.getElementById('pago').innerHTML = `<h2>Composición del pago</h2>` + (comps.length
     ? hbars(comps.map(([n, v]) => ({ n, v: 100 * v / base, txt: fmt.pct(100 * v / base, 0), color: '#5b9dff' })))
-      + `<p class="muted">Participación en la suma de conceptos. Pago promedio por asociado-día: <strong style="color:#f2f5fb">${fmt.money(p.pago_asociado_dia)}</strong></p>`
+      + `<p class="muted">Cada día se paga por horas o por pedidos, no por ambos. Pago promedio por asociado-día: <strong style="color:#f2f5fb">${fmt.money(p.pago_asociado_dia)}</strong></p>`
     : '<p class="muted">Sin liquidación cargada para este periodo.</p>');
 
   const r = rt[0] ?? {};
   document.getElementById('rot').innerHTML = `<h2>Rotación de asociados</h2><div class="grid g3" style="gap:8px">`
-    + [['Activos', r.activos], ['Altas', r.altas], ['Bajas', r.bajas]].map(([n, v]) => `<div class="tile"><span>${n}</span><strong>${fmt.n(v)}</strong></div>`).join('')
+    + [['Activos con turno', r.activos], ['Altas', r.altas], ['Bajas', r.bajas]].map(([n, v]) => `<div class="tile"><span>${n}</span><strong>${fmt.n(v)}</strong></div>`).join('')
     + `</div><p style="margin:0;font-size:13px">Rotación del periodo: <strong>${fmt.pct(r.activos ? 100 * r.bajas / r.activos : null)}</strong>. Baja = sin turno hace más de 30 días.</p><p class="muted">Rotación sobre todos los clientes (no aplica el filtro).</p>`;
 } });
 </script>
