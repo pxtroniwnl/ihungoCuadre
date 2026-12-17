@@ -28,6 +28,20 @@
 <div class="tm" id="tm" style="height:360px" role="img" aria-label="Treemap de pedidos por regional y tienda; en naranja las 5 tiendas que más venden"></div>
 <div class="legend"><span><span class="sw" style="background:#ef7322"></span>Las 5 tiendas que más venden</span><span><span class="sw" style="background:#16326e;border:1px solid #2a4a8a"></span>Resto</span></div>
 </section>
+<section class="card" aria-label="Ranking de PDV">
+<div class="row"><div><h2>Ranking de PDV</h2><span class="muted" id="rk-sub"></span></div>
+<div class="filters" style="gap:10px">
+<label class="fl">Agrupar por<select id="rk-grupo"><option value="regional">Regional</option><option value="ciudad">Ciudad</option><option value="todos">Todos</option></select></label>
+<label class="fl">Ranking<select id="rk-metrica"><option value="score">Puntaje general</option><option value="promesa">Promesa</option><option value="pph">Pedidos por hora</option><option value="cpp">Costo por pedido</option><option value="ch">Costo por hora</option><option value="vol">Volumen de pedidos</option></select></label>
+</div></div>
+<p class="muted" id="rk-nota" style="margin:0"></p>
+<div class="grid g3" id="rk"></div>
+</section>
+<section class="card" aria-label="Dispersión por PDV">
+<div class="row"><h2>Dispersión por PDV</h2><div class="legend"><span><span class="sw" style="background:#fe7919"></span>Podio de su grupo en el ranking elegido</span><span><span class="sw" style="background:#8fbaff"></span>Resto de PDV</span><span><span class="sw" style="border:1px dashed #fe7919"></span>Meta</span></div></div>
+<div class="grid g2" id="sc"></div>
+<p class="muted">Cada punto es un PDV con volumen suficiente; pasa el mouse para ver el detalle. Los nombres marcan los 3 mejores y los 3 peores del ranking elegido en todo el país.</p>
+</section>
 <section class="card">
 <div class="row"><h2>Indicadores por PDV</h2><span class="muted" id="pdv-sub"></span></div>
 <div class="scroll" id="pdv"></div>
@@ -42,7 +56,82 @@
 </main>
 </div>
 <script type="module">
-import { init, q, fmt, treemap, tmBox, hbars, esc, toCSV, download, chip, vol, MIN_PEDIDOS, MIN_HORAS } from './js/common.js';
+import { init, q, fmt, treemap, tmBox, hbars, esc, toCSV, download, chip, vol, MIN_PEDIDOS, MIN_HORAS, scatterSVG, METAS } from './js/common.js';
+
+// --- Ranking + scatter (all from q09_pdv) -----------------------------------
+const METRICAS = {
+  score: { n: 'Puntaje general', v: (x) => x.score, f: (v) => fmt.n(v), up: true },
+  promesa: { n: 'Promesa', v: (x) => x.promesa_pct, f: (v) => fmt.pct(v), up: true },
+  pph: { n: 'Pedidos por hora', v: (x) => (x.horas_dom >= MIN_HORAS ? x.pedidos_por_hora : null), f: (v) => fmt.n(v, 2), up: true },
+  cpp: { n: 'Costo por pedido', v: (x) => x.costo_por_pedido, f: fmt.money, up: false },
+  ch: { n: 'Costo por hora', v: (x) => x.costo_hora, f: fmt.money, up: false },
+  vol: { n: 'Volumen de pedidos', v: (x) => x.pedidos, f: (v) => fmt.n(v), up: true },
+};
+const SCORE_PARTS = ['promesa', 'pph', 'cpp'];
+const elegible = (x) => !x.es_virtual && !/DESCONOCIDO/.test(x.tienda ?? '') && x.pedidos >= MIN_PEDIDOS && x.horas >= MIN_HORAS;
+const corto = (t) => { const s = String(t ?? ''); return s.length > 20 ? s.slice(0, 19) + '…' : s; };
+const mediana = (a) => { const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length ? (s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2) : null; };
+/** Score 0–100: mean of each part's percentile inside the group (share of the other PDV it beats). */
+function puntuar(rows) {
+  const out = rows.map((x) => ({ ...x }));
+  for (const x of out) {
+    const ps = SCORE_PARTS.map((k) => {
+      const m = METRICAS[k], v = m.v(x), others = out.filter((o) => o !== x && m.v(o) != null);
+      if (v == null || !others.length) return null;
+      return others.filter((o) => (m.up ? m.v(o) < v : m.v(o) > v)).length / others.length;
+    }).filter((p) => p != null);
+    x.score = ps.length ? Math.round((100 * ps.reduce((a, b) => a + b, 0)) / ps.length) : null;
+  }
+  return out;
+}
+const ordenar = (rows, m) => rows.filter((x) => m.v(x) != null).sort((a, b) => (m.up ? m.v(b) - m.v(a) : m.v(a) - m.v(b)) || b.pedidos - a.pedidos);  // ties: more volume first
+
+function pintarRanking() {
+  const grupo = document.getElementById('rk-grupo').value, m = METRICAS[document.getElementById('rk-metrica').value];
+  const ok = pdvRows.filter(elegible), excl = pdvRows.filter((x) => x.pedidos || x.horas).length - ok.length;
+  const key = (x) => (grupo === 'todos' ? 'Todos los PDV' : x[grupo] ?? 'SIN DATO');
+  const grupos = Object.entries(ok.reduce((a, x) => { (a[key(x)] ??= []).push(x); return a; }, {}))
+    .map(([g, rows]) => ({ g, rows: ordenar(puntuar(rows), m), ped: rows.reduce((a, x) => a + x.pedidos, 0) }))
+    .sort((a, b) => b.ped - a.ped);
+  const solos = grupos.filter((g) => g.rows.length < 2), vis = grupos.filter((g) => g.rows.length >= 2);
+  document.getElementById('rk-sub').textContent = `${ok.length} PDV rankeados · ${vis.length} ${grupo === 'ciudad' ? 'ciudades' : grupo === 'regional' ? 'regionales' : 'grupo'}`;
+  document.getElementById('rk-nota').textContent = [
+    `Solo PDV físicos y mapeados con ≥ ${MIN_PEDIDOS} pedidos y ≥ ${MIN_HORAS} horas (${excl} PDV quedan fuera).`,
+    m === METRICAS.score ? 'Puntaje general = promedio del percentil del PDV dentro de su grupo en promesa (más es mejor), pedidos por hora (más es mejor) y costo por pedido (menos es mejor).' : '',
+    m === METRICAS.pph || m === METRICAS.score ? `Pedidos por hora solo cuenta en PDV con ≥ ${MIN_HORAS} horas de domiciliario (en algunos casi todo son alistadores).` : '',
+    m === METRICAS.cpp || m === METRICAS.score ? 'Ojo: la liquidación no cubre a todos los asociados, así que el costo por pedido castiga a los PDV con liquidación completa.' : '',
+    solos.length ? `${solos.length} ${grupo === 'ciudad' ? 'ciudades' : 'grupos'} con un solo PDV no se rankean.` : '',
+  ].filter(Boolean).join(' ');
+  const fila = (x, pos, cls) => `<li style="display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px solid #16326e"><span>${pos} ${esc(x.tienda ?? x.codigo_pdv)}${grupo !== 'ciudad' ? ` <span class="muted">· ${esc(x.ciudad ?? '')}</span>` : ''}</span><strong class="${cls}">${m.f(m.v(x))}</strong></li>`;
+  const MED = ['#f2c14e', '#c9d3e3', '#d08a4c'].map((c, i) => `<span style="display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:${c};color:#0a204f;font-weight:700;font-size:11px">${i + 1}</span>`);
+  document.getElementById('rk').innerHTML = vis.map(({ g, rows, ped }) => {
+    const med = mediana(rows.map(m.v)), n = rows.length;
+    const top = rows.slice(0, Math.min(3, n)), bottom = n >= 4 ? rows.slice(Math.max(3, n - 3)).reverse() : [];
+    return `<article class="card" style="background:#0f2a5c;gap:8px"><div class="row"><h3 style="margin:0;font-size:15px">${esc(g)}</h3><span class="muted">${n} PDV · ${fmt.n(ped)} pedidos</span></div>`
+      + `<span class="muted">Mediana del grupo: ${m.f(med)}</span>`
+      + `<span style="font-size:12px;color:#7fd6a0">Mejores</span><ol style="list-style:none;margin:0;padding:0;font-size:13px">${top.map((x, i) => fila(x, MED[i], 'ok')).join('')}</ol>`
+      + (bottom.length ? `<span style="font-size:12px;color:#ff9c8a">Por mejorar</span><ol style="list-style:none;margin:0;padding:0;font-size:13px">${bottom.map((x, i) => fila(x, `<span class="muted" style="display:inline-block;width:20px;text-align:center">${n - i}</span>`, '')).join('')}</ol>` : '')
+      + '</article>';
+  }).join('') || '<p class="muted">Sin PDV con volumen suficiente.</p>';
+
+  // Scatter: orange = podium of its group; names = national top 3 / bottom 3 for the chosen metric.
+  const podio = new Set(vis.flatMap(({ rows }) => rows.slice(0, 3).map((x) => x.codigo_pdv)));
+  const nac = ordenar(puntuar(ok), m), tags = new Map([...nac.slice(0, 3), ...nac.slice(-3)].map((x) => [x.codigo_pdv, corto(x.tienda)]));
+  const pts = (fx, fy, fr) => ok.map((x) => ({ x: fx(x), y: fy(x), r: fr?.(x), label: x.tienda ?? x.codigo_pdv, hi: podio.has(x.codigo_pdv), tag: tags.get(x.codigo_pdv) }));
+  const sc = (tit, lectura, svg) => `<article style="display:flex;flex-direction:column;gap:6px"><h3 style="margin:0;font-size:14px">${tit}</h3><span class="muted">${lectura}</span>${svg}</article>`;
+  const metaCpp = METAS.costo_por_pedido?.[0];
+  document.getElementById('sc').innerHTML = [
+    sc('Productividad vs. servicio', 'Arriba a la derecha = rápido y cumple la promesa. Tamaño = pedidos.',
+      scatterSVG(pts((x) => METRICAS.pph.v(x), (x) => x.promesa_pct, (x) => x.pedidos), { yMax: 100, xLabel: 'Pedidos por hora (domiciliario)', yLabel: 'Promesa %', xFmt: (v) => fmt.n(v, 2), yFmt: (v) => fmt.n(v, 0), refs: [{ x: 1.8, label: 'Meta 1,8' }, { y: 93, label: 'Meta 93 %' }] })),
+    sc('Costo vs. servicio', 'Arriba a la izquierda = barato y cumple. Si los caros no cumplen más, el costo extra no compra servicio.',
+      scatterSVG(pts((x) => x.costo_por_pedido, (x) => x.promesa_pct), { yMax: 100, xLabel: 'Costo por pedido (liquidado)', yLabel: 'Promesa %', xFmt: fmt.money, yFmt: (v) => fmt.n(v, 0), refs: [{ y: 93, label: 'Meta 93 %' }, ...(metaCpp ? [{ x: metaCpp, label: 'Meta costo' }] : [])] })),
+    sc('Volumen vs. costo por hora', 'Si la nube baja hacia la derecha, la escala abarata la hora.',
+      scatterSVG(pts((x) => x.pedidos, (x) => x.costo_hora), { xLabel: 'Pedidos entregados', yLabel: 'Costo por hora (turnos)', logX: true, xFmt: (v) => fmt.n(v), yFmt: fmt.money })),
+    sc('Horas vs. pedidos', 'Bajo la línea = más horas de las que su volumen pide a 1,8 pedidos/hora (sobredimensionado).',
+      scatterSVG(pts((x) => x.horas_dom, (x) => x.pedidos), { xLabel: 'Horas de domiciliario', yLabel: 'Pedidos entregados', refs: [{ k: 1.8, label: '1,8 pedidos / hora' }] })),
+  ].join('');
+}
+for (const id of ['rk-grupo', 'rk-metrica']) document.getElementById(id).addEventListener('change', pintarRanking);
 
 let pdvRows = [];
 const filtrar = () => {
@@ -53,8 +142,8 @@ const pintarTabla = () => {
   const rows = filtrar(), show = rows.slice(0, 15);
   document.getElementById('pdv-sub').textContent = `${show.length} de ${rows.length} PDV · ordenado por horas ejecutadas`;
   const warn = (v) => (v > 16000 ? (v > 17500 ? 'bad' : 'warn') : '');
-  document.getElementById('pdv').innerHTML = `<table class="t" style="min-width:1180px"><thead><tr><th>PDV</th><th>Regional</th><th class="n">Facturado</th><th class="n">Liquidado</th><th class="n">Horas ejecutadas</th><th class="n">Nocturnas</th><th class="n">Asociados activos</th><th class="n">Pedidos / asociado-día</th><th class="n">Alta demanda</th><th class="n">Km / pedido</th><th class="n">Km adic.</th><th class="n" title="valor_total_horas / horas ejecutadas de fact_turno; puede no coincidir con la liquidación">Costo / hora (turnos)</th></tr></thead><tbody>`
-    + show.map((x) => `<tr><th scope="row">${esc(x.tienda ?? x.codigo_pdv)}${x.es_virtual ? ' (virtual)' : ''}${/DESCONOCIDO/.test(x.tienda ?? '') ? ' ' + chip('riesgo', 'Sin mapear') : ''}</th><td>${esc(x.regional)}</td><td class="n">${x.facturado == null ? '<span class="muted">No cargado</span>' : fmt.M(x.facturado)}</td><td class="n">${fmt.M(x.liquidado)}</td><td class="n">${fmt.n(x.horas)}</td><td class="n">${fmt.pct(x.nocturnas_pct, 0)}</td><td class="n">${fmt.n(x.asociados)}</td><td class="n">${vol(x.pedidos >= MIN_PEDIDOS, fmt.n(x.pedidos_asociado_dia, 1))}</td><td class="n">${fmt.pct(x.alta_demanda_pct, 0)}</td><td class="n">${vol(x.pedidos >= MIN_PEDIDOS, fmt.n(x.km_pedido, 1))}</td><td class="n">${fmt.pct(x.km_adic_pct, 0)}</td><td class="n ${x.horas >= MIN_HORAS ? warn(x.costo_hora) : ''}">${vol(x.horas >= MIN_HORAS, fmt.money(x.costo_hora))}</td></tr>`).join('')
+  document.getElementById('pdv').innerHTML = `<table class="t" style="min-width:1500px"><thead><tr><th>PDV</th><th>Ciudad</th><th>Regional</th><th class="n">Facturado</th><th class="n">Liquidado</th><th class="n">Horas ejecutadas</th><th class="n">Nocturnas</th><th class="n">Asociados activos</th><th class="n">Pedidos / asociado-día</th><th class="n">Alta demanda</th><th class="n">Km / pedido</th><th class="n">Km adic.</th><th class="n" title="valor_total_horas / horas ejecutadas de fact_turno; puede no coincidir con la liquidación">Costo / hora (turnos)</th><th class="n">Promesa</th><th class="n">Pedidos / hora</th><th class="n" title="liquidado / pedidos entregados">Costo / pedido</th></tr></thead><tbody>`
+    + show.map((x) => `<tr><th scope="row">${esc(x.tienda ?? x.codigo_pdv)}${x.es_virtual ? ' (virtual)' : ''}${/DESCONOCIDO/.test(x.tienda ?? '') ? ' ' + chip('riesgo', 'Sin mapear') : ''}</th><td>${esc(x.ciudad)}</td><td>${esc(x.regional)}</td><td class="n">${x.facturado == null ? '<span class="muted">No cargado</span>' : fmt.M(x.facturado)}</td><td class="n">${fmt.M(x.liquidado)}</td><td class="n">${fmt.n(x.horas)}</td><td class="n">${fmt.pct(x.nocturnas_pct, 0)}</td><td class="n">${fmt.n(x.asociados)}</td><td class="n">${vol(x.pedidos >= MIN_PEDIDOS, fmt.n(x.pedidos_asociado_dia, 1))}</td><td class="n">${fmt.pct(x.alta_demanda_pct, 0)}</td><td class="n">${vol(x.pedidos >= MIN_PEDIDOS, fmt.n(x.km_pedido, 1))}</td><td class="n">${fmt.pct(x.km_adic_pct, 0)}</td><td class="n ${x.horas >= MIN_HORAS ? warn(x.costo_hora) : ''}">${vol(x.horas >= MIN_HORAS, fmt.money(x.costo_hora))}</td><td class="n">${vol(x.pedidos >= MIN_PEDIDOS, fmt.pct(x.promesa_pct))}</td><td class="n">${vol(x.pedidos >= MIN_PEDIDOS && x.horas_dom >= MIN_HORAS, fmt.n(x.pedidos_por_hora, 2))}</td><td class="n">${vol(x.pedidos >= MIN_PEDIDOS, fmt.money(x.costo_por_pedido))}</td></tr>`).join('')
     + '</tbody></table>';
 };
 document.getElementById('buscar').addEventListener('input', pintarTabla);
@@ -63,7 +152,7 @@ document.getElementById('csv').addEventListener('click', () => download('indicad
 
 init({ page: 'detalle.html', filtros: ['cliente', 'regional'], render: async (ctx) => {
   const [tm, pdv, pg, rt] = (await Promise.all([q('q09_treemap'), q('q09_pdv'), q('q12_pago'), q('q13_rotacion')])).map((x) => x.rows);
-  pdvRows = pdv; pintarTabla();
+  pdvRows = pdv; pintarTabla(); pintarRanking();
 
   // Regional boxes; inside each, its top 3 stores + "Otros". Orange = global top 5.
   const top5 = new Set(tm.slice(0, 5).map((x) => x.codigo_pdv));
