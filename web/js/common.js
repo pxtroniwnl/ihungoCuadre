@@ -39,6 +39,9 @@ export function estado(key, v) {
   return Math.abs(gap) <= Math.abs(meta) * RIESGO_PCT / 100 ? 'riesgo' : 'bajo';
 }
 const EST_TXT = { ok: 'En meta', riesgo: 'En riesgo', bajo: 'Bajo meta' };
+/** Ratios on tiny volume (a few pedidos or hours) swing wildly: hide them instead of ranking them. */
+export const vol = (ok, txt) => (ok ? txt : '<span class="muted" title="Volumen bajo: ratio no representativo">—</span>');
+export const MIN_PEDIDOS = 100, MIN_HORAS = 50;
 export const chip = (e, txt) => (e ? `<span class="chip ${e}">${esc(txt ?? EST_TXT[e])}</span>` : '');
 export const metaTxt = (key, f = (x) => x) => {
   const [m, s] = METAS[key]; return `Meta: ${s === 'MAYOR' ? '≥' : '≤'} ${f(m)}`;

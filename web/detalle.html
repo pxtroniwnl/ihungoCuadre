@@ -42,7 +42,7 @@
 </main>
 </div>
 <script type="module">
-import { init, q, fmt, treemap, tmBox, hbars, esc, toCSV, download } from './js/common.js';
+import { init, q, fmt, treemap, tmBox, hbars, esc, toCSV, download, chip, vol, MIN_PEDIDOS, MIN_HORAS } from './js/common.js';
 
 let pdvRows = [];
 const filtrar = () => {
@@ -54,14 +54,14 @@ const pintarTabla = () => {
   document.getElementById('pdv-sub').textContent = `${show.length} de ${rows.length} PDV · ordenado por horas ejecutadas`;
   const warn = (v) => (v > 16000 ? (v > 17500 ? 'bad' : 'warn') : '');
   document.getElementById('pdv').innerHTML = `<table class="t" style="min-width:1180px"><thead><tr><th>PDV</th><th>Regional</th><th class="n">Facturado</th><th class="n">Liquidado</th><th class="n">Horas ejecutadas</th><th class="n">Nocturnas</th><th class="n">Asociados activos</th><th class="n">Pedidos / asociado-día</th><th class="n">Alta demanda</th><th class="n">Km / pedido</th><th class="n">Km adic.</th><th class="n" title="valor_total_horas / horas ejecutadas de fact_turno; puede no coincidir con la liquidación">Costo / hora (turnos)</th></tr></thead><tbody>`
-    + show.map((x) => `<tr><th scope="row">${esc(x.tienda ?? x.codigo_pdv)}${x.es_virtual ? ' (virtual)' : ''}</th><td>${esc(x.regional)}</td><td class="n">${x.facturado == null ? '<span class="muted">No cargado</span>' : fmt.M(x.facturado)}</td><td class="n">${fmt.M(x.liquidado)}</td><td class="n">${fmt.n(x.horas)}</td><td class="n">${fmt.pct(x.nocturnas_pct, 0)}</td><td class="n">${fmt.n(x.asociados)}</td><td class="n">${fmt.n(x.pedidos_asociado_dia, 1)}</td><td class="n">${fmt.pct(x.alta_demanda_pct, 0)}</td><td class="n">${fmt.n(x.km_pedido, 1)}</td><td class="n">${fmt.pct(x.km_adic_pct, 0)}</td><td class="n ${warn(x.costo_hora)}">${fmt.money(x.costo_hora)}</td></tr>`).join('')
+    + show.map((x) => `<tr><th scope="row">${esc(x.tienda ?? x.codigo_pdv)}${x.es_virtual ? ' (virtual)' : ''}${/DESCONOCIDO/.test(x.tienda ?? '') ? ' ' + chip('riesgo', 'Sin mapear') : ''}</th><td>${esc(x.regional)}</td><td class="n">${x.facturado == null ? '<span class="muted">No cargado</span>' : fmt.M(x.facturado)}</td><td class="n">${fmt.M(x.liquidado)}</td><td class="n">${fmt.n(x.horas)}</td><td class="n">${fmt.pct(x.nocturnas_pct, 0)}</td><td class="n">${fmt.n(x.asociados)}</td><td class="n">${vol(x.pedidos >= MIN_PEDIDOS, fmt.n(x.pedidos_asociado_dia, 1))}</td><td class="n">${fmt.pct(x.alta_demanda_pct, 0)}</td><td class="n">${vol(x.pedidos >= MIN_PEDIDOS, fmt.n(x.km_pedido, 1))}</td><td class="n">${fmt.pct(x.km_adic_pct, 0)}</td><td class="n ${x.horas >= MIN_HORAS ? warn(x.costo_hora) : ''}">${vol(x.horas >= MIN_HORAS, fmt.money(x.costo_hora))}</td></tr>`).join('')
     + '</tbody></table>';
 };
 document.getElementById('buscar').addEventListener('input', pintarTabla);
 document.getElementById('buscar').addEventListener('change', (e) => e.stopPropagation()); // search filters locally, no re-query
 document.getElementById('csv').addEventListener('click', () => download('indicadores_pdv.csv', toCSV(filtrar())));
 
-init({ page: 'detalle.html', filtros: ['cliente', 'regional'], render: async () => {
+init({ page: 'detalle.html', filtros: ['cliente', 'regional'], render: async (ctx) => {
   const [tm, pdv, pg, rt] = (await Promise.all([q('q09_treemap'), q('q09_pdv'), q('q12_pago'), q('q13_rotacion')])).map((x) => x.rows);
   pdvRows = pdv; pintarTabla();
 
@@ -94,7 +94,7 @@ init({ page: 'detalle.html', filtros: ['cliente', 'regional'], render: async () 
   const r = rt[0] ?? {};
   document.getElementById('rot').innerHTML = `<h2>Rotación de asociados</h2><div class="grid g3" style="gap:8px">`
     + [['Activos con turno', r.activos], ['Altas', r.altas], ['Bajas', r.bajas]].map(([n, v]) => `<div class="tile"><span>${n}</span><strong>${fmt.n(v)}</strong></div>`).join('')
-    + `</div><p style="margin:0;font-size:13px">Rotación del periodo: <strong>${fmt.pct(r.activos ? 100 * r.bajas / r.activos : null)}</strong>. Baja = sin turno hace más de 30 días.</p><p class="muted">Rotación sobre todos los clientes (no aplica el filtro).</p>`;
+    + `</div><p style="margin:0;font-size:13px">Rotación del periodo: <strong>${fmt.pct(r.activos ? 100 * r.bajas / r.activos : null)}</strong>. Baja = sin turno hace más de 30 días.${ctx.periodo.pedidos_completo ? '' : ' Mes en curso: cifras parciales.'}</p><p class="muted">Rotación sobre todos los clientes (no aplica el filtro).</p>`;
 } });
 </script>
 </body>
