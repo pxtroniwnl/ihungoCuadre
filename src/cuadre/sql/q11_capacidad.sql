@@ -1,0 +1,23 @@
+-- Q11 · capacidad por regional (+ pedidos por hora).
+WITH t AS (
+  SELECT coalesce(p.regional, 'SIN REGIONAL') AS regional,
+         sum(f.horas_programadas) AS programadas, sum(f.horas_ejecutadas) AS ejecutadas,
+         sum(f.horas_ejecutadas) FILTER (WHERE f.tipo_disponibilidad = 'APOYO') AS apoyo,
+         sum(f.horas_de_mas) AS horas_de_mas
+  FROM dw.fact_turno f JOIN dw.dim_pdv p USING (pdv_id)
+  WHERE f.fecha_id IN (SELECT fecha_id FROM dw.dim_fecha WHERE fecha BETWEEN %(desde)s AND %(hasta)s) AND (%(cliente)s::int IS NULL OR f.cliente_id = %(cliente)s::int)
+  AND (%(programa)s::int IS NULL OR f.programa_id = %(programa)s::int)
+  AND (%(regional)s::text IS NULL OR f.pdv_id IN (SELECT pdv_id FROM dw.dim_pdv WHERE coalesce(regional, 'SIN REGIONAL') = %(regional)s::text)) GROUP BY 1),
+ped AS (
+  SELECT coalesce(p.regional, 'SIN REGIONAL') AS regional, count(*) AS pedidos
+  FROM dw.fact_pedido f JOIN dw.dim_pdv p USING (pdv_id)
+  WHERE NOT f.es_cancelado AND f.fecha_id IN (SELECT fecha_id FROM dw.dim_fecha WHERE fecha BETWEEN %(desde)s AND %(hasta)s) AND (%(cliente)s::int IS NULL OR f.cliente_id = %(cliente)s::int)
+  AND (%(programa)s::int IS NULL OR f.programa_id = %(programa)s::int)
+  AND (%(regional)s::text IS NULL OR f.pdv_id IN (SELECT pdv_id FROM dw.dim_pdv WHERE coalesce(regional, 'SIN REGIONAL') = %(regional)s::text)) GROUP BY 1)
+SELECT t.regional, t.programadas, t.ejecutadas,
+       round(100 * t.ejecutadas / nullif(t.programadas, 0), 1) AS cumplimiento_turnos,
+       round(100 * t.apoyo / nullif(t.ejecutadas, 0), 1) AS apoyo_pct,
+       t.horas_de_mas, ped.pedidos,
+       round(ped.pedidos / nullif(t.ejecutadas, 0), 2) AS pedidos_por_hora
+FROM t LEFT JOIN ped USING (regional)
+ORDER BY cumplimiento_turnos DESC NULLS LAST;
