@@ -82,7 +82,7 @@ export async function init({ page, filtros = [], render }) {
   const url = new URLSearchParams(location.search);
   const nav = document.querySelector('nav.nav');
   const link = ([h, t, ico]) => `<a href="${h}" ${h === page ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${ico}</svg>${t}</a>`;
-  nav.innerHTML = `<div class="brand"><img src="img/ihungo-icon.png" alt="Logo de ihungo"><div><b>ihungo</b><span>Cuadre</span></div></div>`
+  nav.innerHTML = `<div class="brand"><img src="img/ihungo-icon.png" alt="Logo de ihungo"><b>ihungo<span>Cuadre</span></b></div>`
     + PAGES.slice(0, -1).map(link).join('') + '<div class="sep"></div>' + link(PAGES.at(-1))
     + `<div class="foot" id="salud">Fuente: base ihungo-etl</div>`;
   nav.addEventListener('click', (e) => { const a = e.target.closest('a'); if (a) a.href = a.getAttribute('href') + location.search; });
@@ -107,6 +107,7 @@ export async function init({ page, filtros = [], render }) {
     + filtros.map((k) => `<label class="fl">${lists[k][0]}<select name="${k}"><option value="">Todos</option>${opts(lists[k][1], sel[k])}</select></label>`).join(''));
 
   const run = async () => {
+    document.querySelector('main').classList.add('loading');
     const fd = Object.fromEntries(new FormData(form));
     const i = Math.max(0, periodos.findIndex((p) => p.mes === fd.p));
     const periodo = periodos[i], prev = periodos[i + 1];
@@ -126,11 +127,38 @@ export async function init({ page, filtros = [], render }) {
         o.textContent = o.textContent.replace(/ · sin datos$/, '') + (con.has(o.value) ? '' : ' · sin datos');
       });
     }
-    try { await render(ctx); } catch (e) { console.error(e); document.querySelector('main').insertAdjacentHTML('beforeend', `<p class="err">Error al consultar: ${esc(e.message)}</p>`); }
+    const main = document.querySelector('main');
+    try { await render(ctx); animar(main); } catch (e) { console.error(e); document.querySelector('main').insertAdjacentHTML('beforeend', `<p class="err">Error al consultar: ${esc(e.message)}</p>`); }
   };
-  form.addEventListener('change', run);
+  const runSafe = () => run().finally(() => document.querySelector('main').classList.remove('loading'));
+  form.addEventListener('change', runSafe);
   form.addEventListener('submit', (e) => e.preventDefault());
-  await run();
+  await runSafe();
+}
+
+// --- Motion ------------------------------------------------------------------
+const quieto = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** Counts a formatted number ("$375 M", "34.837", "90,6 %") up from 0, keeping prefix, suffix and decimals. */
+export function countUp(el, ms = 700) {
+  const txt = el.textContent.trim(), m = txt.match(/^([^\d−-]*)([−-]?[\d.]+(?:,\d+)?)(.*)$/);
+  if (!m || quieto()) return;
+  const [, pre, num, post] = m, dec = (num.split(',')[1] ?? '').length, val = Number(num.replace(/\./g, '').replace(',', '.').replace('−', '-'));
+  if (!Number.isFinite(val) || val === 0) return;
+  const t0 = performance.now();
+  const step = (t) => {
+    const k = Math.min(1, (t - t0) / ms), e = 1 - (1 - k) ** 3;  // ease-out cubic
+    el.textContent = k < 1 ? `${pre}${nf(val * e, dec)}${post}` : txt;  // end on the exact original text
+    if (k < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+/** After each render: stagger card entrances, count KPI numbers up, replay chart animations. */
+export function animar(root) {
+  root.classList.remove('anim'); void root.offsetWidth; root.classList.add('anim');  // reflow restarts CSS animations
+  root.querySelectorAll('.card').forEach((c, i) => c.style.setProperty('--i', Math.min(i, 12)));
+  root.querySelectorAll('svg rect, svg circle').forEach((m, i) => m.style.setProperty('--j', i % 24));
+  root.querySelectorAll('.heat div').forEach((c, i) => c.style.setProperty('--j', i % 24));
+  root.querySelectorAll('.kv').forEach((el) => countUp(el));
 }
 
 /** Same query for the previous month (for deltas). */
@@ -225,7 +253,7 @@ export function ring(frac, center, label, sub) {
   return `<div class="ring"><svg viewBox="0 0 104 104" width="112" height="112" role="img" aria-label="${esc(label)}: ${esc(center)}">`
     + `<defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1e90d6"/><stop offset="1" stop-color="#f28c00"/></linearGradient></defs>`
     + `<circle cx="52" cy="52" r="${R}" fill="none" stroke="#2c2d33" stroke-width="9"/>`
-    + `<circle cx="52" cy="52" r="${R}" fill="none" stroke="url(#${id})" stroke-width="9" stroke-linecap="round" stroke-dasharray="${C * f} ${C}" transform="rotate(-90 52 52)"/>`
+    + `<circle cx="52" cy="52" r="${R}" fill="none" stroke="url(#${id})" stroke-width="9" stroke-linecap="round" stroke-dasharray="${C * f} ${C}" transform="rotate(-90 52 52)" class="ring-arc" style="--len:${C * f}"/>`
     + `<text x="52" y="57" text-anchor="middle" fill="#f4f4f7" font-family="Poppins,sans-serif" font-size="17" font-weight="600">${esc(center)}</text></svg>`
     + `<span>${esc(label)}</span><span class="muted">${esc(sub)}</span></div>`;
 }

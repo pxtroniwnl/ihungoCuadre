@@ -12,9 +12,9 @@ a{color:var(--orange)}a:hover{color:var(--orange-2)}
 /* Sidebar */
 .nav{flex:0 0 232px;box-sizing:border-box;padding:24px 14px;display:flex;flex-direction:column;gap:4px;background:var(--surface);border-radius:var(--radius);position:sticky;top:16px;height:calc(100vh - 32px)}
 .nav .brand{display:flex;align-items:center;gap:10px;padding:0 10px 28px}
-.nav .brand img{width:34px;height:34px;border-radius:9px}
-.nav .brand b{display:block;font-size:19px;font-weight:700;letter-spacing:.02em;line-height:22px}
-.nav .brand span{display:block;font-size:11px;color:var(--muted);letter-spacing:.08em;text-transform:uppercase}
+.nav .brand img{height:40px;width:auto}
+.nav .brand b{font-size:19px;font-weight:700;letter-spacing:-.01em;line-height:22px}
+.nav .brand b span{color:var(--orange)}
 .nav a{display:flex;align-items:center;gap:12px;min-height:44px;padding:0 14px;border-radius:var(--radius-sm);color:var(--muted);text-decoration:none;font-size:14px;transition:background .15s,color .15s}
 .nav a svg{width:18px;height:18px;flex:none;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .nav a:hover{background:var(--surface-2);color:var(--text)}
@@ -98,3 +98,36 @@ form.filters,.filters{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
 .ring span{font-size:12px;color:var(--text-2);line-height:16px}
 pre.sql{margin:0;padding:14px;border-radius:var(--radius-sm);background:var(--bg);border:1px solid var(--line);overflow-x:auto;font:12px/18px ui-monospace,Consolas,monospace;color:#dcdde3}
 .err{color:#fca5a5;font-size:13px}
+
+/* --- Motion (all of it off under prefers-reduced-motion) --- */
+@keyframes up{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@keyframes grow{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+@keyframes pop{0%{transform:scale(0);opacity:0}70%{transform:scale(1.15)}100%{transform:scale(1);opacity:1}}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+@keyframes arc{from{stroke-dasharray:0 999}}
+@keyframes widen{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes sheen{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}
+@keyframes bar{0%{transform:translateX(-100%)}100%{transform:translateX(250%)}}
+@media (prefers-reduced-motion:no-preference){
+  main.anim .card{animation:up .5s cubic-bezier(.2,.7,.2,1) both;animation-delay:calc(var(--i,0) * 40ms)}
+  main.anim svg rect[rx]{transform-box:fill-box;transform-origin:bottom;animation:grow .7s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(200ms + var(--j,0) * 30ms)}
+  main.anim svg circle{transform-box:fill-box;transform-origin:center;animation:pop .45s ease-out both;animation-delay:calc(250ms + var(--j,0) * 15ms)}
+  main.anim svg circle.ring-arc,main.anim svg circle[stroke="#2c2d33"]{animation:none}
+  main.anim svg circle.ring-arc{animation:arc 1.1s cubic-bezier(.3,.7,.2,1) .25s both}
+  main.anim svg line[stroke-dasharray],main.anim svg text{animation:fade .6s ease .4s both}
+  main.anim .tm>div{animation:fade .6s ease both;animation-delay:calc(150ms + var(--i,0) * 30ms)}
+  main.anim .heat div{animation:fade .5s ease both;animation-delay:calc(var(--j,0) * 25ms)}
+  main.anim .bar>div,main.anim .hbar .bar>div{transform-origin:left;animation:widen .8s cubic-bezier(.2,.8,.2,1) .2s both}
+  .card{transition:translate .2s ease,box-shadow .2s ease,border-color .2s ease}
+  .card:hover{translate:0 -2px;box-shadow:0 10px 28px rgba(0,0,0,.35);border-color:var(--line-2)}
+  .card.hero{background-size:200% 200%;animation:sheen 8s ease-in-out infinite}
+  main.anim .card.hero{animation:up .5s cubic-bezier(.2,.7,.2,1) both,sheen 8s ease-in-out .5s infinite;animation-delay:calc(var(--i,0) * 40ms),.5s}
+  .nav a svg{transition:transform .2s ease}.nav a:hover svg{transform:translateX(3px)}
+  .btn{transition:transform .1s ease,background .15s}.btn:active{transform:scale(.96)}
+  svg rect[rx],svg circle{transition:filter .15s,opacity .15s}
+  svg g:hover circle,svg rect[rx]:hover{filter:brightness(1.25)}
+}
+/* Loading state while filters re-query */
+main{transition:opacity .25s ease;position:relative}
+main.loading{opacity:.55}
+main.loading::before{content:"";position:fixed;top:0;left:0;width:40%;height:3px;background:linear-gradient(90deg,transparent,var(--orange),transparent);animation:bar 1s linear infinite;z-index:10}
