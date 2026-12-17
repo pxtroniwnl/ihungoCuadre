@@ -36,7 +36,15 @@
 <div id="serie"></div>
 <p class="muted" id="serie-nota"></p>
 </article>
-<article class="card" id="clientes"></article>
+<article class="card" aria-label="Ranking por región">
+<div class="row"><h2 id="rr-tit">Ranking por región</h2></div>
+<div class="filters" style="gap:8px">
+<label class="fl">Agrupar<select id="rr-grupo"><option value="regional">Regional</option><option value="ciudad">Ciudad</option></select></label>
+<label class="fl">Ordenar por<select id="rr-metrica"><option value="promesa">Promesa</option><option value="pedidos">Pedidos</option><option value="pph">Pedidos por hora</option><option value="cpp">Costo por pedido</option><option value="liq">Liquidado</option><option value="margen">Margen %</option></select></label>
+</div>
+<div id="rr" style="display:flex;flex-direction:column;gap:10px"></div>
+<p class="muted" id="rr-nota"></p>
+</article>
 </section>
 
 <section class="grid g3">
@@ -56,7 +64,50 @@
 </main>
 </div>
 <script type="module">
-import { init, q, qPrev, fmt, delta, estado, chip, metaTxt, mLabel, barsSVG, hbars, esc, ring } from './js/common.js';
+import { init, q, qPrev, fmt, delta, estado, chip, metaTxt, mLabel, barsSVG, hbars, esc, ring, MIN_PEDIDOS } from './js/common.js';
+
+// --- Ranking por región / ciudad (aggregated from q09_pdv in the browser) ----
+let pdvRows = [];
+const RR = {
+  promesa: { n: 'Promesa', v: (g) => (g.conp ? (100 * g.atiempo) / g.conp : null), f: (v) => fmt.pct(v), up: true, meta: 'promesa_pct' },
+  pedidos: { n: 'Pedidos', v: (g) => g.ped, f: (v) => fmt.n(v), up: true },
+  pph: { n: 'Pedidos por hora', v: (g) => (g.hdom ? g.ped / g.hdom : null), f: (v) => fmt.n(v, 2), up: true, meta: 'pedidos_por_hora' },
+  cpp: { n: 'Costo por pedido', v: (g) => (g.ped && g.liq ? g.liq / g.ped : null), f: fmt.money, up: false, meta: 'costo_por_pedido' },
+  liq: { n: 'Liquidado', v: (g) => g.liq || null, f: fmt.M, up: true },
+  margen: { n: 'Margen %', v: (g) => (g.fac ? (100 * (g.fac - g.liq)) / g.fac : null), f: (v) => fmt.pct(v), up: true, meta: 'margen_pct' },
+};
+const MEDALLA = ['#f2c14e', '#c9d3e3', '#d08a4c'];
+function pintarRegiones() {
+  const grupo = document.getElementById('rr-grupo').value, m = RR[document.getElementById('rr-metrica').value];
+  const real = pdvRows.filter((x) => !x.es_virtual && !/DESCONOCIDO/.test(x.tienda ?? '') && (x.pedidos || x.liquidado));
+  const by = {};
+  for (const x of real) {
+    const g = (by[x[grupo] ?? 'SIN DATO'] ??= { n: x[grupo] ?? 'SIN DATO', ped: 0, liq: 0, fac: 0, hdom: 0, conp: 0, atiempo: 0 });
+    g.ped += x.pedidos ?? 0; g.liq += x.liquidado ?? 0; g.fac += x.facturado ?? 0; g.hdom += x.horas_dom ?? 0;
+    g.conp += x.con_promesa ?? 0; g.atiempo += ((x.promesa_pct ?? 0) * (x.con_promesa ?? 0)) / 100;
+  }
+  let gs = Object.values(by).filter((g) => grupo === 'regional' || g.ped >= MIN_PEDIDOS);
+  const fuera = Object.keys(by).length - gs.length;
+  gs = gs.filter((g) => m.v(g) != null).sort((a, b) => (m.up ? m.v(b) - m.v(a) : m.v(a) - m.v(b)) || b.ped - a.ped);
+  const show = grupo === 'ciudad' ? gs.slice(0, 8) : gs, max = Math.max(...show.map(m.v), 1);
+  document.getElementById('rr-tit').textContent = `Ranking por ${grupo === 'ciudad' ? 'ciudad' : 'región'} · ${m.n.toLowerCase()}`;
+  document.getElementById('rr').innerHTML = show.length ? show.map((g, i) => {
+    const pos = i < 3 ? `<span style="display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:${MEDALLA[i]};color:#18191d;font-weight:700;font-size:11px">${i + 1}</span>`
+      : `<span class="muted" style="display:inline-block;width:22px;text-align:center">${i + 1}</span>`;
+    const est = m.meta ? estado(m.meta, m.v(g)) : null;
+    return `<div style="display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:10px;align-items:center">${pos}`
+      + `<div style="display:flex;flex-direction:column;gap:5px;min-width:0"><span style="font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(g.n)}${g.n === 'SIN REGIONAL' ? ' ' + chip('riesgo', 'Sin mapear') : ''}</span>`
+      + `<div class="bar" style="height:6px"><div style="height:6px;width:${(100 * m.v(g)) / max}%;background:${i === 0 ? '#f28c00' : '#1e90d6'}"></div></div></div>`
+      + `<span style="display:flex;flex-direction:column;align-items:flex-end;gap:3px"><strong style="font-size:13px">${m.f(m.v(g))}</strong>${est && est !== 'ok' ? chip(est) : ''}</span></div>`;
+  }).join('') : `<p class="muted">${m === RR.margen ? 'Sin facturación cargada todavía.' : 'Sin datos.'}</p>`;
+  document.getElementById('rr-nota').textContent = [
+    grupo === 'ciudad' ? `Ciudades con ≥ ${MIN_PEDIDOS} pedidos${gs.length > 8 ? ` · y ${gs.length - 8} ciudades más` : ''}${fuera ? ` · ${fuera} con poco volumen` : ''}.` : '',
+    'Excluye PDV virtuales y el «PDV DESCONOCIDO».',
+    m === RR.margen || m === RR.cpp ? 'El costo usa la liquidación, que no cubre a todos los asociados.' : '',
+    real.some((x) => x.facturado != null) ? '' : 'Margen % se activa con la facturación (ola 2).',
+  ].filter(Boolean).join(' ');
+}
+for (const id of ['rr-grupo', 'rr-metrica']) document.getElementById(id).addEventListener('change', (e) => { e.stopPropagation(); pintarRegiones(); });
 
 const card = ({ nombre, valor, sub, est, estTxt, chipTxt, meta, hero }) => `<article class="card${hero ? ' hero' : ''}"><div class="row"><h2 class="kn">${esc(nombre)}</h2>${chipTxt ? chip('ola', chipTxt) : ''}</div>
 <div class="kv">${valor}</div><div class="row"><span class="muted">${esc(sub)}</span>${chip(est, estTxt)}</div><div class="muted" style="font-size:11px">${esc(meta)}</div></article>`;
@@ -64,9 +115,9 @@ const PEND = { valor: '—', chipTxt: 'Ola 2', sub: 'Pendiente de fuente', meta:
 const NO_CARGADO = { valor: 'No cargado', chipTxt: 'Pendiente ETL', sub: 'dw.fact_facturacion está vacía', meta: 'Aparece solo cuando el ETL cargue la facturación' };
 
 init({ page: 'index.html', filtros: ['cliente', 'programa', 'regional'], render: async (ctx) => {
-  const [d, dp, p, pp, ph, php, serie, cli, ciu] = (await Promise.all([
+  const [d, dp, p, pp, ph, php, serie, pdvs, ciu] = (await Promise.all([
     q('q01_dinero'), qPrev('q01_dinero'), q('q03_pedidos'), qPrev('q03_pedidos'), q('q03_ph'), qPrev('q03_ph'),
-    q('q02_serie'), q('q04_clientes'), q('q05_ciudades')])).map((r) => r.rows);
+    q('q02_serie'), q('q09_pdv'), q('q05_ciudades')])).map((r) => r.rows);
   const [m, mp, o, op] = [d[0] ?? {}, dp[0] ?? {}, p[0] ?? {}, pp[0] ?? {}];
   const pph = ph[0]?.pedidos_por_hora, pphp = php[0]?.pedidos_por_hora;
   const hay = m.facturado != null;
@@ -123,11 +174,7 @@ init({ page: 'index.html', filtros: ['cliente', 'programa', 'regional'], render:
     ring(m.asociados_turno ? m.asociados_liq / m.asociados_turno : 0, fmt.pct(m.asociados_turno ? 100 * m.asociados_liq / m.asociados_turno : null, 0), 'Cobertura de liquidación', `${fmt.n(m.asociados_liq)} de ${fmt.n(m.asociados_turno)} asociados`),
   ].join('');
 
-  const conMargen = cli.some((c) => c.margen_pct != null);
-  document.getElementById('clientes').innerHTML = conMargen
-    ? `<h2>Margen % por cliente</h2><span class="muted">Meta 22 %</span>` + hbars(cli.filter((c) => c.margen_pct != null).slice(0, 6).map((c) => ({ n: c.cliente, v: Math.max(0, c.margen_pct), txt: fmt.pct(c.margen_pct), color: estado('margen_pct', c.margen_pct) === 'ok' ? '#f28c00' : '#fca5a5' })), 30)
-    : `<div class="row"><h2>Liquidado por cliente</h2>${chip('ola', 'Margen: ola 2')}</div>` + hbars(cli.filter((c) => c.pagado).slice(0, 6).map((c) => ({ n: c.cliente, v: c.pagado, txt: fmt.M(c.pagado), color: '#1e90d6' })))
-      + '<p class="muted">El margen por cliente se activa con la facturación. Mientras tanto, el costo de cada cliente.</p>';
+  pdvRows = pdvs; pintarRegiones();
 
   const reg = {}; ciu.forEach((c) => { reg[c.regional] = (reg[c.regional] ?? 0) + c.pedidos; });
   const tot = Object.values(reg).reduce((a, b) => a + b, 0) || 1;
