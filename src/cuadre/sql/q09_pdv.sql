@@ -12,13 +12,19 @@ p AS (
          count(*) FILTER (WHERE f.km_adicionales > 0) AS con_km_adic
   FROM dw.fact_pedido f WHERE NOT f.es_cancelado AND f.fecha_id IN (SELECT fecha_id FROM dw.dim_fecha WHERE fecha BETWEEN %(desde)s AND %(hasta)s) AND (%(cliente)s::int IS NULL OR f.cliente_id = %(cliente)s::int)
   AND (%(programa)s::int IS NULL OR f.programa_id = %(programa)s::int)
+  AND (%(regional)s::text IS NULL OR f.pdv_id IN (SELECT pdv_id FROM dw.dim_pdv WHERE coalesce(regional, 'SIN REGIONAL') = %(regional)s::text)) GROUP BY 1),
+fac AS (SELECT f.pdv_id, sum(f.valor) AS facturado FROM dw.fact_facturacion f WHERE f.fecha_id IN (SELECT fecha_id FROM dw.dim_fecha WHERE fecha BETWEEN %(desde)s AND %(hasta)s) AND (%(cliente)s::int IS NULL OR f.cliente_id = %(cliente)s::int)
+  AND (%(programa)s::int IS NULL OR f.programa_id = %(programa)s::int)
+  AND (%(regional)s::text IS NULL OR f.pdv_id IN (SELECT pdv_id FROM dw.dim_pdv WHERE coalesce(regional, 'SIN REGIONAL') = %(regional)s::text)) GROUP BY 1),
+liq AS (SELECT f.pdv_id, sum(f.valor_pagado) AS liquidado FROM dw.fact_liquidacion f WHERE f.fecha_id IN (SELECT fecha_id FROM dw.dim_fecha WHERE fecha BETWEEN %(desde)s AND %(hasta)s) AND (%(cliente)s::int IS NULL OR f.cliente_id = %(cliente)s::int)
+  AND (%(programa)s::int IS NULL OR f.programa_id = %(programa)s::int)
   AND (%(regional)s::text IS NULL OR f.pdv_id IN (SELECT pdv_id FROM dw.dim_pdv WHERE coalesce(regional, 'SIN REGIONAL') = %(regional)s::text)) GROUP BY 1)
-SELECT d.codigo_pdv, d.tienda, coalesce(d.regional, 'SIN REGIONAL') AS regional, d.es_virtual,
+SELECT d.codigo_pdv, d.tienda, fac.facturado, liq.liquidado, coalesce(d.regional, 'SIN REGIONAL') AS regional, d.es_virtual,
        t.horas, round(100 * t.nocturnas / nullif(t.horas, 0)) AS nocturnas_pct, t.asociados,
        round(p.pedidos::numeric / nullif(t.asociado_dias, 0), 1) AS pedidos_asociado_dia, p.pedidos,
        round(100.0 * p.alta / nullif(p.pedidos, 0)) AS alta_demanda_pct,
        round(p.km / nullif(p.pedidos, 0), 1) AS km_pedido,
        round(100.0 * p.con_km_adic / nullif(p.pedidos, 0)) AS km_adic_pct,
        round(t.valor_horas / nullif(t.horas, 0)) AS costo_hora
-FROM t FULL JOIN p USING (pdv_id) JOIN dw.dim_pdv d USING (pdv_id)
+FROM t FULL JOIN p USING (pdv_id) FULL JOIN fac USING (pdv_id) FULL JOIN liq USING (pdv_id) JOIN dw.dim_pdv d USING (pdv_id)
 ORDER BY t.horas DESC NULLS LAST;
