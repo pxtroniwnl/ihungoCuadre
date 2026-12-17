@@ -1,7 +1,9 @@
 -- Q8 · sobrecosto por garantizado: total row (codigo_pdv NULL) + top 5 PDV.
 WITH g AS (
   SELECT GROUPING(p.codigo_pdv) = 1 AS es_total, p.codigo_pdv, p.tienda, p.ciudad,
-         round(100.0 * count(*) FILTER (WHERE f.definicion = 'GARANTIZADO') / count(*), 1) AS dias_garantizado_pct,
+         -- Days = distinct asociado-día: one day can have several liquidación rows.
+         round(100.0 * count(DISTINCT (f.asociado_id, f.fecha_id)) FILTER (WHERE f.definicion = 'GARANTIZADO')
+               / nullif(count(DISTINCT (f.asociado_id, f.fecha_id)), 0), 1) AS dias_garantizado_pct,
          sum(f.valor_horas - f.valor_pedidos) FILTER (WHERE f.definicion = 'GARANTIZADO') AS sobrecosto
   FROM dw.fact_liquidacion f JOIN dw.dim_pdv p USING (pdv_id)
   WHERE f.fecha_id IN (SELECT fecha_id FROM dw.dim_fecha WHERE fecha BETWEEN %(desde)s AND %(hasta)s)

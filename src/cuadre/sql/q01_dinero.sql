@@ -7,7 +7,7 @@ WITH fact AS (
   AND (%(programa)s::int IS NULL OR f.programa_id = %(programa)s::int)
   AND (%(regional)s::text IS NULL OR f.pdv_id IN (SELECT pdv_id FROM dw.dim_pdv WHERE coalesce(regional, 'SIN REGIONAL') = %(regional)s::text))),
 pago AS (
-  SELECT sum(f.valor_pagado) AS pagado FROM dw.fact_liquidacion f
+  SELECT sum(f.valor_pagado) AS pagado, count(DISTINCT f.asociado_id) AS asociados_liq FROM dw.fact_liquidacion f
   WHERE f.fecha_id IN (SELECT fecha_id FROM dw.dim_fecha WHERE fecha BETWEEN %(desde)s AND %(hasta)s)
   AND (%(cliente)s::int IS NULL OR f.cliente_id = %(cliente)s::int)
   AND (%(programa)s::int IS NULL OR f.programa_id = %(programa)s::int)
@@ -21,11 +21,17 @@ ped AS (
   AND (%(cliente)s::int IS NULL OR f.cliente_id = %(cliente)s::int)
   AND (%(programa)s::int IS NULL OR f.programa_id = %(programa)s::int)
   AND (%(regional)s::text IS NULL OR f.pdv_id IN (SELECT pdv_id FROM dw.dim_pdv WHERE coalesce(regional, 'SIN REGIONAL') = %(regional)s::text))),
+tur AS (  -- liquidación coverage: paid asociados vs asociados with a shift
+  SELECT count(DISTINCT f.asociado_id) AS asociados_turno FROM dw.fact_turno f
+  WHERE f.fecha_id IN (SELECT fecha_id FROM dw.dim_fecha WHERE fecha BETWEEN %(desde)s AND %(hasta)s)
+  AND (%(cliente)s::int IS NULL OR f.cliente_id = %(cliente)s::int)
+  AND (%(programa)s::int IS NULL OR f.programa_id = %(programa)s::int)
+  AND (%(regional)s::text IS NULL OR f.pdv_id IN (SELECT pdv_id FROM dw.dim_pdv WHERE coalesce(regional, 'SIN REGIONAL') = %(regional)s::text))),
 base AS (
-  SELECT fact.facturado, ped.cobro_pedidos,
+  SELECT fact.facturado, ped.cobro_pedidos, pago.asociados_liq, tur.asociados_turno,
          round(100.0 * ped.con_cobro / nullif(ped.entregados, 0), 1) AS cobro_cobertura_pct, pago.pagado, ped.entregados
-  FROM fact, pago, ped)
-SELECT facturado, cobro_pedidos, cobro_cobertura_pct, pagado,
+  FROM fact, pago, ped, tur)
+SELECT facturado, cobro_pedidos, cobro_cobertura_pct, asociados_liq, asociados_turno, pagado,
        facturado - pagado AS margen,
        round(100 * (facturado - pagado) / nullif(facturado, 0), 1) AS margen_pct,
        entregados,
