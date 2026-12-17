@@ -43,12 +43,12 @@ import { init, q, fmt, estado, chip, metaTxt, treemap, tmBox, esc } from './js/c
 const MCOL = (m) => (m == null ? '#2f6fd6' : m < 18 ? '#1d3f86' : m < 22 ? '#2f6fd6' : m < 28 ? '#5b9dff' : '#8fbaff');
 const k = (n, v, s, extra = '') => `<article class="card"><div class="row"><h2 class="kn">${n}</h2>${extra}</div><div class="kv">${v}</div><span class="muted">${esc(s)}</span></article>`;
 
-init({ page: 'rentabilidad.html', filtros: ['cliente', 'programa'], render: async () => {
+init({ page: 'rentabilidad.html', filtros: ['cliente', 'programa'], render: async (ctx) => {
   const [d, g, r] = (await Promise.all([q('q01_dinero'), q('q08_garantizado'), q('q06_rentabilidad')])).map((x) => x.rows);
   const m = d[0] ?? {}, gt = g.find((x) => x.es_total) ?? {}, top = g.filter((x) => !x.es_total);
   document.getElementById('cards').innerHTML = [
     k('Cobro por pedidos', fmt.M(m.cobro_pedidos), `Solo ${fmt.pct(m.cobro_cobertura_pct)} de los pedidos traen valor de cobro`, chip('riesgo', 'Cobertura baja')),
-    k('Liquidado', fmt.M(m.pagado), `Cubre ${fmt.n(m.asociados_liq)} de ${fmt.n(m.asociados_turno)} asociados con turno`, m.asociados_liq < m.asociados_turno ? chip('riesgo', 'Parcial') : ''),
+    k('Liquidado', fmt.M(m.pagado), `Cubre ${fmt.n(m.asociados_liq)} de ${fmt.n(m.asociados_turno)} asociados con turno`, !ctx.periodo.liq_completo ? chip('riesgo', 'Mes incompleto') : m.asociados_liq < m.asociados_turno ? chip('riesgo', 'Parcial') : ''),
     k('Sobrecosto por garantizado', fmt.M(gt.sobrecosto), 'Pagado por horas sin producción', chip('ola', 'Parcial')),
     k('Días pagados por garantizado', fmt.pct(gt.dias_garantizado_pct), metaTxt('dias_garantizado_pct', (x) => x + ' % de los asociado-día'), chip(estado('dias_garantizado_pct', gt.dias_garantizado_pct))),
   ].join('');

@@ -68,28 +68,33 @@ init({ page: 'index.html', filtros: ['cliente', 'programa', 'regional'], render:
   const hay = m.facturado != null;
   const parcial = m.asociados_liq != null && m.asociados_turno && m.asociados_liq < m.asociados_turno;
   const mesParcial = !ctx.periodo.liq_completo;
+  // Deltas only when both months are complete for that source; otherwise missing days look like a drop.
+  const liqOk = ctx.periodo.liq_completo && ctx.prev?.liq_completo, pedOk = ctx.periodo.pedidos_completo && ctx.prev?.pedidos_completo
+    && o.sin_marca_cancelacion === op.sin_marca_cancelacion; // one month flags cancelados and the other doesn't: not comparable
+  const vs = (ok, a, b, pts) => (ok ? `${delta(a, b, pts)} vs anterior` : 'sin comparación (mes no comparable)');
   const cobertura = `Liquidación cubre ${fmt.n(m.asociados_liq)} de ${fmt.n(m.asociados_turno)} asociados con turno`;
 
   document.getElementById('kpis').innerHTML = [
     hay ? { nombre: 'Facturado', valor: fmt.M(m.facturado), sub: `${delta(m.facturado, mp.facturado)} vs anterior`, meta: 'Cobrado a clientes' } : { nombre: 'Facturado', ...NO_CARGADO },
-    { nombre: 'Liquidado', valor: fmt.M(m.pagado), sub: m.pagado == null ? 'Sin liquidación cargada' : `${delta(m.pagado, mp.pagado)} vs anterior`,
+    { nombre: 'Liquidado', valor: fmt.M(m.pagado), sub: m.pagado == null ? 'Sin liquidación cargada' : vs(liqOk, m.pagado, mp.pagado),
       ...(mesParcial ? { est: 'riesgo', estTxt: 'Mes parcial', meta: 'La liquidación de este mes aún no está completa' } : parcial ? { est: 'riesgo', estTxt: 'Parcial', meta: cobertura } : { meta: 'Pagado a asociados' }) },
     hay ? { nombre: 'Diferencia (margen)', valor: fmt.M(m.margen), sub: `${fmt.pct(m.margen_pct)} · ${delta(m.margen_pct, mp.margen_pct, true)}`, est: estado('margen_pct', m.margen_pct), meta: 'Facturado − liquidado · ' + metaTxt('margen_pct', (x) => x + ' %') } : { nombre: 'Diferencia (margen)', ...PEND },
-    { nombre: 'Pedidos entregados', valor: fmt.n(o.entregados), sub: `${delta(o.entregados, op.entregados)} vs anterior`, ...(o.sin_marca_cancelacion ? { est: 'riesgo', estTxt: 'Incluye cancelados', meta: 'La fuente no marca cancelados en este periodo' } : { meta: 'Sin cancelados' }) },
-    { nombre: 'Costo por pedido', valor: fmt.money(m.costo_por_pedido), sub: `${delta(m.costo_por_pedido, mp.costo_por_pedido)} vs anterior`, ...(parcial ? { est: 'riesgo', estTxt: 'Subestimado', meta: 'Liquidación parcial: el costo real es mayor' } : { est: estado('costo_por_pedido', m.costo_por_pedido), meta: metaTxt('costo_por_pedido', fmt.money) }) },
+    { nombre: 'Pedidos entregados', valor: fmt.n(o.entregados), sub: vs(pedOk, o.entregados, op.entregados), ...(o.sin_marca_cancelacion ? { est: 'riesgo', estTxt: 'Incluye cancelados', meta: 'La fuente no marca cancelados en este periodo' } : { meta: 'Sin cancelados' }) },
+    mesParcial ? { nombre: 'Costo por pedido', valor: '—', sub: 'Liquidación incompleta este mes', est: 'riesgo', estTxt: 'Mes incompleto', meta: 'Con días sin liquidar el costo saldría falsamente bajo' }
+    : { nombre: 'Costo por pedido', valor: fmt.money(m.costo_por_pedido), sub: vs(liqOk, m.costo_por_pedido, mp.costo_por_pedido), ...(parcial ? { est: 'riesgo', estTxt: 'Subestimado', meta: 'Liquidación parcial: el costo real es mayor' } : { est: estado('costo_por_pedido', m.costo_por_pedido), meta: metaTxt('costo_por_pedido', fmt.money) }) },
     hay ? { nombre: 'Diferencia por pedido', valor: fmt.money(m.margen_por_pedido), sub: `${delta(m.margen_por_pedido, mp.margen_por_pedido)} vs anterior`, meta: '' } : { nombre: 'Diferencia por pedido', ...PEND },
-    { nombre: 'Cumplimiento de promesa', valor: fmt.pct(o.promesa_pct), sub: `${delta(o.promesa_pct, op.promesa_pct, true)} vs anterior`, est: estado('promesa_pct', o.promesa_pct), meta: metaTxt('promesa_pct', (x) => x + ' %') },
-    { nombre: 'Pedidos por hora', valor: fmt.n(pph, 2), sub: pph != null && pphp != null ? `${pph >= pphp ? '+' : '−'}${fmt.n(Math.abs(pph - pphp), 2)} vs anterior` : 'sin comparación', est: estado('pedidos_por_hora', pph), meta: metaTxt('pedidos_por_hora', (x) => fmt.n(x, 2)) + ' · horas de domiciliarios' },
+    { nombre: 'Cumplimiento de promesa', valor: fmt.pct(o.promesa_pct), sub: vs(pedOk, o.promesa_pct, op.promesa_pct, true), est: estado('promesa_pct', o.promesa_pct), meta: metaTxt('promesa_pct', (x) => x + ' %') },
+    { nombre: 'Pedidos por hora', valor: fmt.n(pph, 2), sub: !pedOk ? 'sin comparación (mes no comparable)' : pph != null && pphp != null ? `${pph >= pphp ? '+' : '−'}${fmt.n(Math.abs(pph - pphp), 2)} vs anterior` : 'sin comparación', est: estado('pedidos_por_hora', pph), meta: metaTxt('pedidos_por_hora', (x) => fmt.n(x, 2)) + ' · horas de domiciliarios' },
   ].map(card).join('');
 
   // Story: only facts read from the data, no invented advice.
   const peor = ciu.filter((c) => c.pedidos >= 500 && c.promesa_pct != null).sort((a, b) => a.promesa_pct - b.promesa_pct)[0];
   document.getElementById('story-lbl').textContent = `LA HISTORIA DE ${mLabel(ctx.periodo.mes).toUpperCase()}`;
-  document.getElementById('story').textContent = `Entregamos ${fmt.n(o.entregados)} pedidos (${delta(o.entregados, op.entregados)}) `
-    + (m.pagado != null ? `y pagamos ${fmt.M(m.pagado)} a asociados. ` : 'y aún no hay liquidación cargada para este mes. ')
+  document.getElementById('story').textContent = `Entregamos ${fmt.n(o.entregados)} pedidos${pedOk ? ` (${delta(o.entregados, op.entregados)})` : ''} `
+    + (mesParcial ? (m.pagado ? `y la liquidación de este mes aún está incompleta (${fmt.M(m.pagado)} cargados). ` : 'y la liquidación de este mes todavía no se ha cargado. ') : m.pagado != null ? `y pagamos ${fmt.M(m.pagado)} a asociados. ` : 'y aún no hay liquidación cargada para este mes. ')
     + `La promesa de entrega quedó en ${fmt.pct(o.promesa_pct)}${estado('promesa_pct', o.promesa_pct) === 'ok' ? ', en meta.' : ', bajo la meta de 93 %.'}`;
   document.getElementById('story-pts').innerHTML = [
-    ['1 · Qué pasó', `Costo por pedido ${fmt.money(m.costo_por_pedido)} (${delta(m.costo_por_pedido, mp.costo_por_pedido)}). ${o.sin_marca_cancelacion ? 'La fuente no marca cancelados en este periodo.' : `Cancelación ${fmt.pct(o.cancelacion_pct)}.`}${parcial ? ' ' + cobertura + ': el costo está subestimado.' : ''}`],
+    ['1 · Qué pasó', `${mesParcial ? 'Costo por pedido sin calcular: liquidación incompleta.' : `Costo por pedido ${fmt.money(m.costo_por_pedido)}${liqOk ? ` (${delta(m.costo_por_pedido, mp.costo_por_pedido)})` : ''}.`} ${o.sin_marca_cancelacion ? 'La fuente no marca cancelados en este periodo.' : `Cancelación ${fmt.pct(o.cancelacion_pct)}.`}${parcial && !mesParcial ? ' ' + cobertura + ': el costo está subestimado.' : ''}`],
     ['2 · Dónde mirar', peor ? `${peor.ciudad} (${peor.regional}) tiene la promesa más baja: ${fmt.pct(peor.promesa_pct)} en ${fmt.n(peor.pedidos)} pedidos.` : 'Sin ciudades con volumen suficiente.'],
     ['3 · Qué falta', hay ? 'Facturación cargada: el margen es real.' : 'Margen y facturado se activan cuando el ETL cargue dw.fact_facturacion (ola 2).'],
   ].map(([t, x]) => `<div style="display:flex;flex-direction:column;gap:4px"><span class="muted">${t}</span><span style="font-size:13px;line-height:19px">${esc(x)}</span></div>`).join('');
