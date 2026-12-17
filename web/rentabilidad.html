@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cuadre · Rentabilidad y clientes</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/cuadre.css">
+</head>
+<body>
+<div class="shell">
+<nav class="nav" aria-label="Secciones"></nav>
+<main>
+<header class="top">
+<div style="display:flex;flex-direction:column;gap:6px">
+<span class="muted">Vista del CEO</span>
+<h1>Rentabilidad y clientes</h1>
+<p class="sub">¿Ganamos dinero en cada cliente, programa y PDV? · <span data-periodo></span></p>
+</div>
+<form class="filters"></form>
+</header>
+<section class="grid g4" id="cards"></section>
+<section class="card">
+<div class="row"><h2 id="tm-tit">Cliente y programa</h2><span class="muted" id="tm-sub"></span></div>
+<div class="tm" id="tm" style="height:340px" role="img" aria-label="Treemap por cliente y programa"></div>
+<div class="legend" id="tm-lg"></div>
+</section>
+<section class="card">
+<div class="row"><h2>Rentabilidad por cliente y programa</h2><span class="muted">Millones de pesos · consulta Q6</span></div>
+<div class="scroll" id="tabla"></div>
+</section>
+<section class="grid g2">
+<article class="card" id="gar"></article>
+<article class="card"><div class="row"><h2>Ingreso por concepto y fuga de ingreso</h2></div>
+<div class="pend"><strong>Pendiente de fuente (ola 2)</strong><span>Ingreso por concepto, fuga de ingreso, vehículos de apoyo y ticket promedio se activan al cargar dw.fact_facturacion. No se muestran en cero.</span></div></article>
+</section>
+</main>
+</div>
+<script type="module">
+import { init, q, fmt, estado, chip, metaTxt, treemap, tmBox, esc } from './js/common.js';
+
+const MCOL = (m) => (m == null ? '#2f6fd6' : m < 18 ? '#1d3f86' : m < 22 ? '#2f6fd6' : m < 28 ? '#5b9dff' : '#8fbaff');
+const k = (n, v, s, extra = '') => `<article class="card"><div class="row"><h2 class="kn">${n}</h2>${extra}</div><div class="kv">${v}</div><span class="muted">${esc(s)}</span></article>`;
+
+init({ page: 'rentabilidad.html', filtros: ['cliente', 'programa'], render: async () => {
+  const [d, g, r] = (await Promise.all([q('q01_dinero'), q('q08_garantizado'), q('q06_rentabilidad')])).map((x) => x.rows);
+  const m = d[0] ?? {}, gt = g.find((x) => x.es_total) ?? {}, top = g.filter((x) => !x.es_total);
+  document.getElementById('cards').innerHTML = [
+    k('Cobro por pedidos', fmt.M(m.cobro_pedidos), `Solo ${fmt.pct(m.cobro_cobertura_pct)} de los pedidos traen valor de cobro`, chip('riesgo', 'Cobertura baja')),
+    k('Pagado a asociados', fmt.M(m.pagado), `${fmt.n(m.entregados)} pedidos · ${fmt.money(m.costo_por_pedido)} por pedido`),
+    k('Sobrecosto por garantizado', fmt.M(gt.sobrecosto), 'Pagado por horas sin producción', chip('ola', 'Parcial')),
+    k('Días pagados por garantizado', fmt.pct(gt.dias_garantizado_pct), metaTxt('dias_garantizado_pct', (x) => x + ' % de los días'), chip(estado('dias_garantizado_pct', gt.dias_garantizado_pct))),
+  ].join('');
+
+  const conFact = r.some((x) => x.facturado != null);
+  const items = r.map((x) => ({ ...x, v: Number(x.facturado ?? x.pagado ?? 0) })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v);
+  const tot = items.reduce((a, b) => a + b.v, 0) || 1;
+  document.getElementById('tm-tit').textContent = items[0] ? `${items[0].cliente} · ${items[0].programa} concentra ${fmt.pct(100 * items[0].v / tot, 0)} del ${conFact ? 'facturado' : 'costo'}` : 'Sin datos en el periodo';
+  document.getElementById('tm-sub').textContent = conFact ? 'Tamaño = facturado · color = margen %' : 'Tamaño = pagado a asociados (falta la facturación para el margen)';
+  document.getElementById('tm').innerHTML = treemap(items).map((x) => {
+    const bg = MCOL(x.margen_pct), dark = ['#8fbaff', '#5b9dff'].includes(bg);
+    return tmBox({ ...x, title: `${x.cliente} · ${x.programa} · ${fmt.M(x.v)}` }, `<b>${esc(x.cliente)} · ${esc(x.programa)}</b><span>${fmt.M(x.v)}${x.margen_pct != null ? ' · margen ' + fmt.pct(x.margen_pct) : ''}</span>`, `background:${bg};color:${dark ? '#010923' : '#fff'}`);
+  }).join('');
+  document.getElementById('tm-lg').innerHTML = conFact
+    ? ['menos de 18 %|#1d3f86', '18 a 22 %|#2f6fd6', '22 a 28 %|#5b9dff', '28 % o más|#8fbaff'].map((s) => { const [t, c] = s.split('|'); return `<span><span class="sw" style="background:${c}"></span>${t}</span>`; }).join('')
+    : '<span>El color por margen se activa con la facturación (ola 2).</span>';
+
+  const sum = (key) => r.reduce((a, x) => a + (Number(x[key]) || 0), 0);
+  const tf = sum('facturado'), tp = sum('pagado'), tped = sum('pedidos');
+  const mm = (v) => (v == null ? '—' : fmt.n(v / 1e6, 1));
+  document.getElementById('tabla').innerHTML = `<table class="t" style="min-width:760px"><thead><tr><th>Cliente · programa</th><th class="n">Facturado</th><th class="n">Pagado</th><th class="n">Margen</th><th class="n">Margen %</th><th class="n">Pedidos</th><th class="n">Margen / pedido</th><th>Estado</th></tr></thead><tbody>`
+    + r.map((x) => `<tr><th scope="row">${esc(x.cliente)} · ${esc(x.programa)}</th><td class="n">${mm(x.facturado)}</td><td class="n">${mm(x.pagado)}</td><td class="n">${mm(x.margen)}</td><td class="n">${fmt.pct(x.margen_pct)}</td><td class="n">${fmt.n(x.pedidos)}</td><td class="n">${fmt.money(x.margen_por_pedido)}</td><td>${x.margen_pct == null ? chip('ola', 'Ola 2') : chip(estado('margen_pct', x.margen_pct))}</td></tr>`).join('')
+    + `</tbody><tfoot><tr><th scope="row">Total</th><td class="n">${conFact ? mm(tf) : '—'}</td><td class="n">${mm(tp)}</td><td class="n">${conFact ? mm(tf - tp) : '—'}</td><td class="n">${conFact ? fmt.pct(100 * (tf - tp) / tf) : '—'}</td><td class="n">${fmt.n(tped)}</td><td class="n">${conFact ? fmt.money((tf - tp) / tped) : '—'}</td><td></td></tr></tfoot></table>`;
+
+  const st = top.reduce((a, x) => a + (Number(x.sobrecosto) || 0), 0);
+  document.getElementById('gar').innerHTML = `<h2>${top.length} tiendas pierden ${fmt.M(st)} pagando garantizado</h2>
+    <table class="t"><thead><tr><th>PDV</th><th class="n">Días gar.</th><th class="n">Sobrecosto</th></tr></thead><tbody>`
+    + top.map((x) => `<tr><th scope="row">${esc(x.tienda)} · ${esc(x.ciudad)}</th><td class="n">${fmt.pct(x.dias_garantizado_pct, 0)}</td><td class="n">${fmt.M(x.sobrecosto)}</td></tr>`).join('')
+    + `</tbody></table><p class="muted">Sobrecosto = valor por horas − valor por pedidos en días liquidados como GARANTIZADO. Consulta Q8.</p>`;
+} });
+</script>
+</body>
+</html>

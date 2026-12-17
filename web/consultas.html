@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cuadre · Consultas a la base</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/cuadre.css">
+</head>
+<body>
+<div class="shell">
+<nav class="nav" aria-label="Secciones"></nav>
+<main>
+<header class="top">
+<div style="display:flex;flex-direction:column;gap:6px">
+<span class="muted">Para quien mantenga el tablero</span>
+<h1>Consultas a la base</h1>
+<p class="sub" style="max-width:860px;line-height:21px">Cada gráfico sale de un archivo SQL en <code>src/cuadre/sql/</code>, que se ejecuta tal cual sobre los esquemas dw y mart con una conexión de solo lectura. Los parámetros %(desde)s y %(hasta)s son los días de la quincena elegida; cliente, programa y regional son opcionales.</p>
+</div>
+<form class="filters" hidden></form>
+</header>
+<section class="card">
+<div class="row"><h2>Lo que falta en la base</h2><span class="chip riesgo">Pendiente en el ETL</span></div>
+<ul style="margin:0;padding-left:18px;font-size:13px;line-height:21px;color:#c5d1e8">
+<li><code>dw.fact_facturacion</code> está vacía: margen, facturado y margen por cliente aparecen como «Pendiente (ola 2)».</li>
+<li>Pocos pedidos traen <code>valor_a_cobrar</code>: el cobro por pedidos se muestra con su cobertura y no reemplaza al facturado.</li>
+<li><code>dw.dim_ciudad</code> (coordenadas) no existe: la portada muestra la tabla por ciudad sin el mapa.</li>
+<li><code>dw.meta_kpi</code> no existe: las metas de los semáforos están fijas en <code>web/js/common.js</code>.</li>
+</ul>
+</section>
+<section id="lista" style="display:flex;flex-direction:column;gap:16px"></section>
+</main>
+</div>
+<script type="module">
+import { init, esc } from './js/common.js';
+init({ page: 'consultas.html', render: async () => {
+  const sql = await (await fetch('/api/sql')).json();
+  document.getElementById('lista').innerHTML = Object.entries(sql).map(([n, s]) => `<article class="card" id="${esc(n)}"><h2>${esc(n)}.sql</h2><pre class="sql">${esc(s)}</pre></article>`).join('');
+} });
+</script>
+</body>
+</html>
