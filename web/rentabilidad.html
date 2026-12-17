@@ -7,6 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/cuadre.css">
+<link rel="icon" type="image/png" href="img/ihungo-icon.png">
 </head>
 <body>
 <div class="shell">
@@ -40,15 +41,15 @@
 <script type="module">
 import { init, q, fmt, estado, chip, metaTxt, treemap, tmBox, esc } from './js/common.js';
 
-const MCOL = (m) => (m == null ? '#2f6fd6' : m < 18 ? '#1d3f86' : m < 22 ? '#2f6fd6' : m < 28 ? '#5b9dff' : '#8fbaff');
-const k = (n, v, s, extra = '') => `<article class="card"><div class="row"><h2 class="kn">${n}</h2>${extra}</div><div class="kv">${v}</div><span class="muted">${esc(s)}</span></article>`;
+const MCOL = (m) => (m == null ? '#3a3b43' : m < 18 ? '#11507c' : m < 22 ? '#1670ad' : m < 28 ? '#1e90d6' : '#6fb6e6');
+const k = (n, v, s, extra = '', hero = false) => `<article class="card${hero ? ' hero' : ''}"><div class="row"><h2 class="kn">${n}</h2>${extra}</div><div class="kv">${v}</div><span class="muted">${esc(s)}</span></article>`;
 
 init({ page: 'rentabilidad.html', filtros: ['cliente', 'programa'], render: async (ctx) => {
   const [d, g, r] = (await Promise.all([q('q01_dinero'), q('q08_garantizado'), q('q06_rentabilidad')])).map((x) => x.rows);
   const m = d[0] ?? {}, gt = g.find((x) => x.es_total) ?? {}, top = g.filter((x) => !x.es_total);
   document.getElementById('cards').innerHTML = [
     k('Cobro por pedidos', fmt.M(m.cobro_pedidos), `Solo ${fmt.pct(m.cobro_cobertura_pct)} de los pedidos traen valor de cobro`, chip('riesgo', 'Cobertura baja')),
-    k('Liquidado', fmt.M(m.pagado), `Cubre ${fmt.n(m.asociados_liq)} de ${fmt.n(m.asociados_turno)} asociados con turno`, !ctx.periodo.liq_completo ? chip('riesgo', 'Mes incompleto') : m.asociados_liq < m.asociados_turno ? chip('riesgo', 'Parcial') : ''),
+    k('Liquidado', fmt.M(m.pagado), `Cubre ${fmt.n(m.asociados_liq)} de ${fmt.n(m.asociados_turno)} asociados con turno`, !ctx.periodo.liq_completo ? chip('riesgo', 'Mes incompleto') : m.asociados_liq < m.asociados_turno ? chip('riesgo', 'Parcial') : '', true),
     k('Sobrecosto por garantizado', fmt.M(gt.sobrecosto), 'Pagado por horas sin producción', chip('ola', 'Parcial')),
     k('Días pagados por garantizado', fmt.pct(gt.dias_garantizado_pct), metaTxt('dias_garantizado_pct', (x) => x + ' % de los asociado-día'), chip(estado('dias_garantizado_pct', gt.dias_garantizado_pct))),
   ].join('');
@@ -59,11 +60,11 @@ init({ page: 'rentabilidad.html', filtros: ['cliente', 'programa'], render: asyn
   document.getElementById('tm-tit').textContent = items[0] ? `${items[0].cliente} · ${items[0].programa} concentra ${fmt.pct(100 * items[0].v / tot, 0)} del ${conFact ? 'facturado' : 'costo'}` : 'Sin datos en el periodo';
   document.getElementById('tm-sub').textContent = conFact ? 'Tamaño = facturado · color = margen %' : 'Tamaño = liquidado (falta la facturación para el margen)';
   document.getElementById('tm').innerHTML = treemap(items).map((x) => {
-    const bg = MCOL(x.margen_pct), dark = ['#8fbaff', '#5b9dff'].includes(bg);
-    return tmBox({ ...x, title: `${x.cliente} · ${x.programa} · ${fmt.M(x.v)}` }, `<b>${esc(x.cliente)} · ${esc(x.programa)}</b><span>${fmt.M(x.v)}${x.margen_pct != null ? ' · margen ' + fmt.pct(x.margen_pct) : ''}</span>`, `background:${bg};color:${dark ? '#010923' : '#fff'}`);
+    const bg = MCOL(x.margen_pct), dark = ['#6fb6e6', '#1e90d6'].includes(bg);
+    return tmBox({ ...x, title: `${x.cliente} · ${x.programa} · ${fmt.M(x.v)}` }, `<b>${esc(x.cliente)} · ${esc(x.programa)}</b><span>${fmt.M(x.v)}${x.margen_pct != null ? ' · margen ' + fmt.pct(x.margen_pct) : ''}</span>`, `background:${bg};color:${dark ? '#18191d' : '#fff'}`);
   }).join('');
   document.getElementById('tm-lg').innerHTML = conFact
-    ? ['menos de 18 %|#1d3f86', '18 a 22 %|#2f6fd6', '22 a 28 %|#5b9dff', '28 % o más|#8fbaff'].map((s) => { const [t, c] = s.split('|'); return `<span><span class="sw" style="background:${c}"></span>${t}</span>`; }).join('')
+    ? ['menos de 18 %|#11507c', '18 a 22 %|#1670ad', '22 a 28 %|#1e90d6', '28 % o más|#6fb6e6'].map((s) => { const [t, c] = s.split('|'); return `<span><span class="sw" style="background:${c}"></span>${t}</span>`; }).join('')
     : '<span>El color por margen se activa con la facturación (ola 2).</span>';
 
   const sum = (key) => r.reduce((a, x) => a + (Number(x[key]) || 0), 0);

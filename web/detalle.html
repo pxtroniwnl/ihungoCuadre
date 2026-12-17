@@ -7,6 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/cuadre.css">
+<link rel="icon" type="image/png" href="img/ihungo-icon.png">
 </head>
 <body>
 <div class="shell">
@@ -26,7 +27,7 @@
 <section class="card">
 <div class="row"><h2 id="tm-tit">Pedidos por regional y tienda</h2><span class="muted">Tamaño = pedidos entregados · consulta Q9</span></div>
 <div class="tm" id="tm" style="height:360px" role="img" aria-label="Treemap de pedidos por regional y tienda; en naranja las 5 tiendas que más venden"></div>
-<div class="legend"><span><span class="sw" style="background:#ef7322"></span>Las 5 tiendas que más venden</span><span><span class="sw" style="background:#16326e;border:1px solid #2a4a8a"></span>Resto</span></div>
+<div class="legend"><span><span class="sw" style="background:#f28c00"></span>Las 5 tiendas que más venden</span><span><span class="sw" style="background:#303138;border:1px solid #3a3b43"></span>Resto</span></div>
 </section>
 <section class="card" aria-label="Ranking de PDV">
 <div class="row"><div><h2>Ranking de PDV</h2><span class="muted" id="rk-sub"></span></div>
@@ -38,7 +39,7 @@
 <div class="grid g3" id="rk"></div>
 </section>
 <section class="card" aria-label="Dispersión por PDV">
-<div class="row"><h2>Dispersión por PDV</h2><div class="legend"><span><span class="sw" style="background:#fe7919"></span>Podio de su grupo en el ranking elegido</span><span><span class="sw" style="background:#8fbaff"></span>Resto de PDV</span><span><span class="sw" style="border:1px dashed #fe7919"></span>Meta</span></div></div>
+<div class="row"><h2>Dispersión por PDV</h2><div class="legend"><span><span class="sw" style="background:#f28c00"></span>Podio de su grupo en el ranking elegido</span><span><span class="sw" style="background:#6fb6e6"></span>Resto de PDV</span><span><span class="sw" style="border:1px dashed #f28c00"></span>Meta</span></div></div>
 <div class="grid g2" id="sc"></div>
 <p class="muted">Cada punto es un PDV con volumen suficiente; pasa el mouse para ver el detalle. Los nombres marcan los 3 mejores y los 3 peores del ranking elegido en todo el país.</p>
 </section>
@@ -102,12 +103,12 @@ function pintarRanking() {
     m === METRICAS.cpp || m === METRICAS.score ? 'Ojo: la liquidación no cubre a todos los asociados, así que el costo por pedido castiga a los PDV con liquidación completa.' : '',
     solos.length ? `${solos.length} ${grupo === 'ciudad' ? 'ciudades' : 'grupos'} con un solo PDV no se rankean.` : '',
   ].filter(Boolean).join(' ');
-  const fila = (x, pos, cls) => `<li style="display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px solid #16326e"><span>${pos} ${esc(x.tienda ?? x.codigo_pdv)}${grupo !== 'ciudad' ? ` <span class="muted">· ${esc(x.ciudad ?? '')}</span>` : ''}</span><strong class="${cls}">${m.f(m.v(x))}</strong></li>`;
-  const MED = ['#f2c14e', '#c9d3e3', '#d08a4c'].map((c, i) => `<span style="display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:${c};color:#0a204f;font-weight:700;font-size:11px">${i + 1}</span>`);
+  const fila = (x, pos, cls) => `<li style="display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px solid #303138"><span>${pos} ${esc(x.tienda ?? x.codigo_pdv)}${grupo !== 'ciudad' ? ` <span class="muted">· ${esc(x.ciudad ?? '')}</span>` : ''}</span><strong class="${cls}">${m.f(m.v(x))}</strong></li>`;
+  const MED = ['#f2c14e', '#c9d3e3', '#d08a4c'].map((c, i) => `<span style="display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:${c};color:#232429;font-weight:700;font-size:11px">${i + 1}</span>`);
   document.getElementById('rk').innerHTML = vis.map(({ g, rows, ped }) => {
     const med = mediana(rows.map(m.v)), n = rows.length;
     const top = rows.slice(0, Math.min(3, n)), bottom = n >= 4 ? rows.slice(Math.max(3, n - 3)).reverse() : [];
-    return `<article class="card" style="background:#0f2a5c;gap:8px"><div class="row"><h3 style="margin:0;font-size:15px">${esc(g)}</h3><span class="muted">${n} PDV · ${fmt.n(ped)} pedidos</span></div>`
+    return `<article class="card" style="background:#2c2d33;gap:8px"><div class="row"><h3 style="margin:0;font-size:15px">${esc(g)}</h3><span class="muted">${n} PDV · ${fmt.n(ped)} pedidos</span></div>`
       + `<span class="muted">Mediana del grupo: ${m.f(med)}</span>`
       + `<span style="font-size:12px;color:#7fd6a0">Mejores</span><ol style="list-style:none;margin:0;padding:0;font-size:13px">${top.map((x, i) => fila(x, MED[i], 'ok')).join('')}</ol>`
       + (bottom.length ? `<span style="font-size:12px;color:#ff9c8a">Por mejorar</span><ol style="list-style:none;margin:0;padding:0;font-size:13px">${bottom.map((x, i) => fila(x, `<span class="muted" style="display:inline-block;width:20px;text-align:center">${n - i}</span>`, '')).join('')}</ol>` : '')
@@ -167,17 +168,17 @@ init({ page: 'detalle.html', filtros: ['cliente', 'regional'], render: async (ct
     const kids = [...tops, ...(restV ? [{ tienda: `Otros ${rest.length} PDV`, v: restV, otros: true }] : [])].sort((a, b) => b.v - a.v);
     const inner = treemap(kids).map((k) => tmBox({ ...k, title: `${k.tienda} · ${fmt.n(k.v)} pedidos` },
       `<b style="font-size:12px">${esc(k.tienda)}</b><span style="font-size:11px">${fmt.n(k.v)}</span>`,
-      `position:absolute;box-sizing:border-box;border:2px solid #0f2a5c;border-radius:6px;padding:6px 8px;overflow:hidden;display:flex;flex-direction:column;${!k.otros && top5.has(k.codigo_pdv) ? 'background:#ef7322;color:#010923' : 'background:#16326e;color:#c5d1e8'}`)).join('');
-    return tmBox({ ...r, title: r.regional }, `<span style="position:absolute;top:5px;left:8px;font-size:12px;font-weight:600;color:#c5d1e8;white-space:nowrap">${esc(r.regional)} · ${fmt.n(r.v)} pedidos</span><div style="position:relative;width:100%;height:100%">${inner}</div>`,
-      'padding:26px 3px 3px;border:2px solid #010923;border-radius:0;background:#0f2a5c');
+      `position:absolute;box-sizing:border-box;border:2px solid #2c2d33;border-radius:6px;padding:6px 8px;overflow:hidden;display:flex;flex-direction:column;${!k.otros && top5.has(k.codigo_pdv) ? 'background:#f28c00;color:#18191d' : 'background:#303138;color:#c9cad3'}`)).join('');
+    return tmBox({ ...r, title: r.regional }, `<span style="position:absolute;top:5px;left:8px;font-size:12px;font-weight:600;color:#c9cad3;white-space:nowrap">${esc(r.regional)} · ${fmt.n(r.v)} pedidos</span><div style="position:relative;width:100%;height:100%">${inner}</div>`,
+      'padding:26px 3px 3px;border:2px solid #18191d;border-radius:0;background:#2c2d33');
   }).join('');
 
   const p = pg[0] ?? {};
   const comps = [['Base por horas', p.horas], ['Base por pedidos', p.pedidos], ['Especiales', p.especiales], ['Km adicional', p.km_adicional], ['Descuentos', p.descuentos]].filter(([, v]) => v != null);
   const base = p.pagado || 1; // q12 attributes each row's base pay once, so the parts add up to pagado
   document.getElementById('pago').innerHTML = `<h2>Composición del pago</h2>` + (comps.length
-    ? hbars(comps.map(([n, v]) => ({ n, v: 100 * v / base, txt: fmt.pct(100 * v / base, 0), color: '#5b9dff' })))
-      + `<p class="muted">Cada día se paga por horas o por pedidos, no por ambos. Pago promedio por asociado-día: <strong style="color:#f2f5fb">${fmt.money(p.pago_asociado_dia)}</strong></p>`
+    ? hbars(comps.map(([n, v]) => ({ n, v: 100 * v / base, txt: fmt.pct(100 * v / base, 0), color: '#1e90d6' })))
+      + `<p class="muted">Cada día se paga por horas o por pedidos, no por ambos. Pago promedio por asociado-día: <strong style="color:#f4f4f7">${fmt.money(p.pago_asociado_dia)}</strong></p>`
     : '<p class="muted">Sin liquidación cargada para este periodo.</p>');
 
   const r = rt[0] ?? {};

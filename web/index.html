@@ -7,6 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/cuadre.css">
+<link rel="icon" type="image/png" href="img/ihungo-icon.png">
 </head>
 <body>
 <div class="shell">
@@ -38,9 +39,12 @@
 <article class="card" id="clientes"></article>
 </section>
 
-<section class="card" aria-label="Pedidos por mes">
-<div class="row"><h2>Pedidos entregados mes a mes</h2><span class="muted">Últimos 12 meses · barras claras = mes parcial</span></div>
+<section class="grid g3">
+<article class="card span2" aria-label="Pedidos por mes">
+<div class="row"><h2>Pedidos entregados mes a mes</h2><span class="muted">Naranja = mes elegido · punteado = mes parcial</span></div>
 <div id="serie-ped"></div>
+</article>
+<article class="card" aria-label="Metas del mes"><div class="row"><h2>Metas del mes</h2><span class="muted">Avance hacia la meta</span></div><div class="rings" id="rings"></div></article>
 </section>
 
 <section class="card" aria-label="Pedidos por ciudad">
@@ -52,9 +56,9 @@
 </main>
 </div>
 <script type="module">
-import { init, q, qPrev, fmt, delta, estado, chip, metaTxt, mLabel, barsSVG, hbars, esc } from './js/common.js';
+import { init, q, qPrev, fmt, delta, estado, chip, metaTxt, mLabel, barsSVG, hbars, esc, ring } from './js/common.js';
 
-const card = ({ nombre, valor, sub, est, estTxt, chipTxt, meta }) => `<article class="card"><div class="row"><h2 class="kn">${esc(nombre)}</h2>${chipTxt ? chip('ola', chipTxt) : ''}</div>
+const card = ({ nombre, valor, sub, est, estTxt, chipTxt, meta, hero }) => `<article class="card${hero ? ' hero' : ''}"><div class="row"><h2 class="kn">${esc(nombre)}</h2>${chipTxt ? chip('ola', chipTxt) : ''}</div>
 <div class="kv">${valor}</div><div class="row"><span class="muted">${esc(sub)}</span>${chip(est, estTxt)}</div><div class="muted" style="font-size:11px">${esc(meta)}</div></article>`;
 const PEND = { valor: '—', chipTxt: 'Ola 2', sub: 'Pendiente de fuente', meta: 'Se activa al cargar dw.fact_facturacion' };
 const NO_CARGADO = { valor: 'No cargado', chipTxt: 'Pendiente ETL', sub: 'dw.fact_facturacion está vacía', meta: 'Aparece solo cuando el ETL cargue la facturación' };
@@ -76,7 +80,7 @@ init({ page: 'index.html', filtros: ['cliente', 'programa', 'regional'], render:
 
   document.getElementById('kpis').innerHTML = [
     hay ? { nombre: 'Facturado', valor: fmt.M(m.facturado), sub: `${delta(m.facturado, mp.facturado)} vs anterior`, meta: 'Cobrado a clientes' } : { nombre: 'Facturado', ...NO_CARGADO },
-    { nombre: 'Liquidado', valor: fmt.M(m.pagado), sub: m.pagado == null ? 'Sin liquidación cargada' : vs(liqOk, m.pagado, mp.pagado),
+    { nombre: 'Liquidado', hero: true, valor: fmt.M(m.pagado), sub: m.pagado == null ? 'Sin liquidación cargada' : vs(liqOk, m.pagado, mp.pagado),
       ...(mesParcial ? { est: 'riesgo', estTxt: 'Mes parcial', meta: 'La liquidación de este mes aún no está completa' } : parcial ? { est: 'riesgo', estTxt: 'Parcial', meta: cobertura } : { meta: 'Pagado a asociados' }) },
     hay ? { nombre: 'Diferencia (margen)', valor: fmt.M(m.margen), sub: `${fmt.pct(m.margen_pct)} · ${delta(m.margen_pct, mp.margen_pct, true)}`, est: estado('margen_pct', m.margen_pct), meta: 'Facturado − liquidado · ' + metaTxt('margen_pct', (x) => x + ' %') } : { nombre: 'Diferencia (margen)', ...PEND },
     { nombre: 'Pedidos entregados', valor: fmt.n(o.entregados), sub: vs(pedOk, o.entregados, op.entregados), ...(o.sin_marca_cancelacion ? { est: 'riesgo', estTxt: 'Incluye cancelados', meta: 'La fuente no marca cancelados en este periodo' } : { meta: 'Sin cancelados' }) },
@@ -101,8 +105,8 @@ init({ page: 'index.html', filtros: ['cliente', 'programa', 'regional'], render:
 
   const cats = serie.map((s) => mLabel(s.mes, true));
   const series = [
-    { label: 'Facturado', color: '#ef7322', values: serie.map((s) => s.facturado), parcial: serie.map((s) => !s.pedidos_completo) },
-    { label: 'Liquidado', color: '#5b9dff', values: serie.map((s) => s.liquidado), parcial: serie.map((s) => !s.liq_completo) },
+    { label: 'Facturado', color: '#f28c00', values: serie.map((s) => s.facturado), parcial: serie.map((s) => !s.pedidos_completo) },
+    { label: 'Liquidado', color: '#1e90d6', values: serie.map((s) => s.liquidado), parcial: serie.map((s) => !s.liq_completo) },
   ];
   // A series with no data stays in the legend so the comparison layout is visible before the ETL loads it.
   document.getElementById('serie-lg').innerHTML = series.map((s) => { const vacia = s.values.every((v) => v == null);
@@ -111,20 +115,25 @@ init({ page: 'index.html', filtros: ['cliente', 'programa', 'regional'], render:
   document.getElementById('serie-nota').textContent = 'Millones de pesos por mes calendario. Barras claras = mes parcial. La liquidación se reparte por día, así que un mes no coincide con el total de una planilla quincenal de pago.'
     + (series[0].values.every((v) => v == null) ? ' El facturado aparece cuando el ETL cargue dw.fact_facturacion.' : ' La distancia entre las barras es el margen.');
   document.getElementById('serie-ped').innerHTML = serie.length
-    ? barsSVG(cats, [{ label: 'Pedidos entregados', color: '#8fbaff', values: serie.map((s) => s.pedidos), parcial: serie.map((s) => !s.pedidos_completo) }], { unit: 'n' })
+    ? barsSVG(cats, [{ label: 'Pedidos entregados', color: '#f28c00', values: serie.map((s) => s.pedidos), parcial: serie.map((s) => !s.pedidos_completo) }], { unit: 'n', hi: serie.findIndex((s) => s.mes === ctx.periodo.mes) })
     : '<p class="muted">Sin datos.</p>';
+  document.getElementById('rings').innerHTML = [
+    ring(o.promesa_pct / 93, fmt.pct(o.promesa_pct, 0), 'Promesa de entrega', 'Meta 93 %'),
+    ring(pph / 1.8, fmt.n(pph, 2), 'Pedidos por hora', 'Meta 1,8'),
+    ring(m.asociados_turno ? m.asociados_liq / m.asociados_turno : 0, fmt.pct(m.asociados_turno ? 100 * m.asociados_liq / m.asociados_turno : null, 0), 'Cobertura de liquidación', `${fmt.n(m.asociados_liq)} de ${fmt.n(m.asociados_turno)} asociados`),
+  ].join('');
 
   const conMargen = cli.some((c) => c.margen_pct != null);
   document.getElementById('clientes').innerHTML = conMargen
-    ? `<h2>Margen % por cliente</h2><span class="muted">Meta 22 %</span>` + hbars(cli.filter((c) => c.margen_pct != null).slice(0, 6).map((c) => ({ n: c.cliente, v: Math.max(0, c.margen_pct), txt: fmt.pct(c.margen_pct), color: estado('margen_pct', c.margen_pct) === 'ok' ? '#ef7322' : '#fca5a5' })), 30)
-    : `<div class="row"><h2>Liquidado por cliente</h2>${chip('ola', 'Margen: ola 2')}</div>` + hbars(cli.filter((c) => c.pagado).slice(0, 6).map((c) => ({ n: c.cliente, v: c.pagado, txt: fmt.M(c.pagado), color: '#5b9dff' })))
+    ? `<h2>Margen % por cliente</h2><span class="muted">Meta 22 %</span>` + hbars(cli.filter((c) => c.margen_pct != null).slice(0, 6).map((c) => ({ n: c.cliente, v: Math.max(0, c.margen_pct), txt: fmt.pct(c.margen_pct), color: estado('margen_pct', c.margen_pct) === 'ok' ? '#f28c00' : '#fca5a5' })), 30)
+    : `<div class="row"><h2>Liquidado por cliente</h2>${chip('ola', 'Margen: ola 2')}</div>` + hbars(cli.filter((c) => c.pagado).slice(0, 6).map((c) => ({ n: c.cliente, v: c.pagado, txt: fmt.M(c.pagado), color: '#1e90d6' })))
       + '<p class="muted">El margen por cliente se activa con la facturación. Mientras tanto, el costo de cada cliente.</p>';
 
   const reg = {}; ciu.forEach((c) => { reg[c.regional] = (reg[c.regional] ?? 0) + c.pedidos; });
   const tot = Object.values(reg).reduce((a, b) => a + b, 0) || 1;
-  const colors = ['#8fbaff', '#5b9dff', '#2f6fd6', '#1d3f86', '#16326e'];
+  const colors = ['#6fb6e6', '#1e90d6', '#1670ad', '#11507c', '#303138'];
   document.getElementById('zonas').innerHTML = `<div role="img" aria-label="Peso de cada regional" style="display:flex;gap:2px;height:30px;border-radius:8px;overflow:hidden;font-size:12px;font-weight:600">`
-    + Object.entries(reg).sort((a, b) => b[1] - a[1]).map(([r, v], i) => `<div title="${esc(r)} ${fmt.pct(100 * v / tot, 0)}" style="flex:${v} 1 0;background:${colors[i % 5]};color:${i < 2 ? '#010923' : '#fff'};display:flex;align-items:center;padding-left:10px;white-space:nowrap;overflow:hidden">${esc(r)} ${fmt.pct(100 * v / tot, 0)}</div>`).join('') + '</div>';
+    + Object.entries(reg).sort((a, b) => b[1] - a[1]).map(([r, v], i) => `<div title="${esc(r)} ${fmt.pct(100 * v / tot, 0)}" style="flex:${v} 1 0;background:${colors[i % 5]};color:${i < 2 ? '#18191d' : '#fff'};display:flex;align-items:center;padding-left:10px;white-space:nowrap;overflow:hidden">${esc(r)} ${fmt.pct(100 * v / tot, 0)}</div>`).join('') + '</div>';
   if (ciu[0]) document.getElementById('ciu-tit').textContent = `${ciu[0].ciudad} mueve ${fmt.pct(100 * ciu[0].pedidos / tot, 0)} de los pedidos`;
   const top = ciu.slice(0, 6), resto = ciu.slice(6);
   const cls = (v) => ({ riesgo: 'warn', bajo: 'bad' }[estado('promesa_pct', v)] ?? '');
