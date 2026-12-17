@@ -27,7 +27,7 @@ def test_no_query_reads_personal_data():
 @needs_db
 def test_every_query_runs_on_latest_paid_quincena():
     periodos = client.get("/api/q/periodos").json()["rows"]
-    p = next(x for x in periodos if x["con_pago"])
+    p = next(x for x in periodos if x["liq_completo"])
     for name in SQL:
         r = client.get(f"/api/q/{name}", params={"desde": p["desde"], "hasta": p["hasta"]})
         assert r.status_code == 200, name
@@ -36,7 +36,7 @@ def test_every_query_runs_on_latest_paid_quincena():
 
 @needs_db
 def test_filters_narrow_results():
-    p = next(x for x in client.get("/api/q/periodos").json()["rows"] if x["con_pago"])
+    p = next(x for x in client.get("/api/q/periodos").json()["rows"] if x["liq_completo"])
     base = {"desde": p["desde"], "hasta": p["hasta"]}
     todo = client.get("/api/q/q03_pedidos", params=base).json()["rows"][0]["entregados"]
     costa = client.get("/api/q/q03_pedidos", params={**base, "regional": "COSTA"}).json()["rows"][0]["entregados"]
@@ -53,10 +53,62 @@ def test_connection_is_read_only():
 
 @needs_db
 def test_money_parts_add_up_and_percentages_are_bounded():
-    p = next(x for x in client.get("/api/q/periodos").json()["rows"] if x["con_pago"])
+    p = next(x for x in client.get("/api/q/periodos").json()["rows"] if x["liq_completo"])
     base = {"desde": p["desde"], "hasta": p["hasta"]}
     pago = client.get("/api/q/q12_pago", params=base).json()["rows"][0]
     parts = sum(pago[k] or 0 for k in ("horas", "pedidos", "especiales", "km_adicional", "descuentos"))
     assert parts == pytest.approx(pago["pagado"], rel=1e-9)
     for row in client.get("/api/q/q08_garantizado", params=base).json()["rows"]:
         assert 0 <= row["dias_garantizado_pct"] <= 100
+
+
+@needs_db
+def test_periods_are_whole_contiguous_calendar_months():
+    import calendar
+    from datetime import date
+    from itertools import pairwise
+
+    meses = client.get("/api/q/periodos").json()["rows"]
+    for m in meses:
+        d, h = date.fromisoformat(m["desde"]), date.fromisoformat(m["hasta"])
+        assert d.day == 1 and h == d.replace(day=calendar.monthrange(d.year, d.month)[1]), m
+    for newer, older in pairwise(meses):
+        assert date.fromisoformat(older["hasta"]).toordinal() + 1 == date.fromisoformat(newer["desde"]).toordinal()
+
+
+@needs_db
+def test_monthly_cards_match_monthly_series():
+    m = next(x for x in client.get("/api/q/periodos").json()["rows"] if x["liq_completo"])
+    base = {"desde": m["desde"], "hasta": m["hasta"]}
+    card = client.get("/api/q/q01_dinero", params=base).json()["rows"][0]
+    serie = client.get("/api/q/q02_serie", params=base).json()["rows"]
+    row = next(r for r in serie if r["mes"] == m["mes"])
+    assert row["liquidado"] == pytest.approx(card["pagado"])
+    assert row["pedidos"] == card["entregados"]
+    assert row["facturado"] == card["facturado"]  # both None until fact_facturacion loads
+    # The 12-month series adds up to the liquidación of the whole range.
+    first = next(r for r in client.get("/api/q/periodos").json()["rows"] if r["mes"] == serie[0]["mes"])
+    total = client.get("/api/q/q01_dinero", params={"desde": first["desde"], "hasta": m["hasta"]}).json()["rows"][0]
+    assert sum(r["liquidado"] or 0 for r in serie) == pytest.approx(total["pagado"] or 0)
+
+
+@needs_db
+def test_facturacion_does_not_cross_months():
+    """Billing must be dated per day or per calendar month, or it can't be split by month."""
+    from cuadre import db
+
+    n = db.query(
+        "SELECT count(*) AS n FROM dw.fact_facturacion "
+        "WHERE date_trunc('month', periodo_inicio) <> date_trunc('month', periodo_fin)",
+        {},
+    )[0]["n"]
+    assert n == 0, f"{n} fact_facturacion rows span two months"
+
+
+@needs_db
+def test_pdv_liquidado_adds_up_to_total():
+    m = next(x for x in client.get("/api/q/periodos").json()["rows"] if x["liq_completo"])
+    base = {"desde": m["desde"], "hasta": m["hasta"]}
+    pdv = client.get("/api/q/q09_pdv", params=base).json()["rows"]
+    total = client.get("/api/q/q01_dinero", params=base).json()["rows"][0]["pagado"]
+    assert sum(r["liquidado"] or 0 for r in pdv) == pytest.approx(total)
