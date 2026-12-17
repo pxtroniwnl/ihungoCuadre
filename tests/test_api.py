@@ -112,3 +112,41 @@ def test_pdv_liquidado_adds_up_to_total():
     pdv = client.get("/api/q/q09_pdv", params=base).json()["rows"]
     total = client.get("/api/q/q01_dinero", params=base).json()["rows"][0]["pagado"]
     assert sum(r["liquidado"] or 0 for r in pdv) == pytest.approx(total)
+
+
+@needs_db
+def test_cities_add_up_to_total_pedidos():
+    m = next(x for x in client.get("/api/q/periodos").json()["rows"] if x["liq_completo"])
+    base = {"desde": m["desde"], "hasta": m["hasta"]}
+    ciu = client.get("/api/q/q05_ciudades", params=base).json()["rows"]
+    assert (
+        sum(c["pedidos"] for c in ciu) == client.get("/api/q/q01_dinero", params=base).json()["rows"][0]["entregados"]
+    )
+
+
+@needs_db
+def test_open_month_bajas_only_after_30_days_without_turno():
+    from cuadre import db
+
+    m = client.get("/api/q/periodos").json()["rows"][0]  # newest month, usually still open
+    bajas = client.get("/api/q/q13_rotacion", params={"desde": m["desde"], "hasta": m["hasta"]}).json()["rows"][0][
+        "bajas"
+    ]
+    early = db.query(
+        "SELECT count(*) AS n FROM dw.dim_asociado WHERE ultimo_turno BETWEEN %(d)s::date - 30 AND %(h)s::date - 30 "
+        "AND ultimo_turno > (SELECT max(d.fecha) FROM dw.fact_turno f JOIN dw.dim_fecha d USING (fecha_id)) - 30",
+        {"d": m["desde"], "h": m["hasta"]},
+    )[0]["n"]
+    total = db.query(
+        "SELECT count(*) AS n FROM dw.dim_asociado WHERE ultimo_turno BETWEEN %(d)s::date - 30 AND %(h)s::date - 30",
+        {"d": m["desde"], "h": m["hasta"]},
+    )[0]["n"]
+    assert bajas == total - early  # workers seen in the last 30 loaded days are not counted as gone
+
+
+@needs_db
+def test_stages_cover_creation_to_picking():
+    m = next(x for x in client.get("/api/q/periodos").json()["rows"] if x["liq_completo"])
+    t = client.get("/api/q/q07_etapas", params={"desde": m["desde"], "hasta": m["hasta"]}).json()["rows"][0]
+    assert t["es_total"] and t["espera_alistamiento_min"] is not None
+    assert 0 < t["con_espera_alistamiento"] <= t["pedidos"]
