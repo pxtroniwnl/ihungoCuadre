@@ -165,6 +165,56 @@ export function barsSVG(cats, series, { unit = 'M' } = {}) {
   return s + '</svg>';
 }
 
+/**
+ * Scatter plot. points: [{x, y, r?, label, hi?, tag?}] (hi = orange highlight, tag = direct label text).
+ * opts: xLabel, yLabel, xFmt, yFmt, logX, refs: [{x} | {y} | {k}] target lines (k = slope through 0), corner (text, top-right).
+ */
+export function scatterSVG(points, { xLabel, yLabel, xFmt = fmt.n, yFmt = fmt.n, logX = false, refs = [], corner = '', yMax = Infinity } = {}) {
+  const W = 460, H = 300, L = 58, R = 14, T = 16, B = 252;
+  const pts = points.filter((p) => p.x != null && p.y != null && (!logX || p.x > 0));
+  if (!pts.length) return '<p class="muted">Sin PDV con datos suficientes.</p>';
+  const fx = (v) => (logX ? Math.log10(v) : v);
+  // Padding never pushes a non-negative axis below 0 (or past a hard cap like 100 %).
+  const ext = (vals, pad, cap = Infinity) => { const lo = Math.min(...vals), hi = Math.max(...vals), d = (hi - lo || Math.abs(hi) || 1) * pad; return [lo >= 0 ? Math.max(0, lo - d) : lo - d, Math.min(cap, hi + d)]; };
+  const refX = refs.filter((r) => r.x != null).map((r) => fx(r.x)), refY = refs.filter((r) => r.y != null).map((r) => r.y);
+  const [x0, x1] = logX ? (([a, b]) => [a - (b - a) * 0.06, b + (b - a) * 0.06])([Math.min(...pts.map((p) => fx(p.x))), Math.max(...pts.map((p) => fx(p.x)))]) : ext([...pts.map((p) => p.x), ...refs.filter((r) => r.x != null).map((r) => r.x)], 0.06), [y0, y1] = ext([...pts.map((p) => p.y), ...refY], 0.08, yMax);
+  const sx = (v) => L + ((fx(v) - x0) / (x1 - x0)) * (W - L - R), sy = (v) => B - ((v - y0) / (y1 - y0)) * (B - T);
+  const rMax = Math.max(...pts.map((p) => p.r ?? 1)), rad = (p) => (p.r == null ? 5 : 4 + 6 * Math.sqrt(p.r / rMax));
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(yLabel)} contra ${esc(xLabel)}" style="width:100%;height:auto" font-family="Poppins, sans-serif" font-size="10">`;
+  for (let i = 0; i <= 4; i++) {  // recessive grid, 5 ticks per axis
+    const yv = y0 + ((y1 - y0) * i) / 4, xv = x0 + ((x1 - x0) * i) / 4, xr = logX ? 10 ** xv : xv;
+    s += `<line x1="${L}" x2="${W - R}" y1="${sy(yv)}" y2="${sy(yv)}" stroke="#1d3a78"/><text x="${L - 6}" y="${sy(yv) + 3}" fill="#8fa3c8" text-anchor="end">${esc(yFmt(yv))}</text>`;
+    s += `<text x="${L + ((W - L - R) * i) / 4}" y="${B + 14}" fill="#8fa3c8" text-anchor="middle">${esc(xFmt(xr))}</text>`;
+  }
+  s += `<line x1="${L}" x2="${W - R}" y1="${B}" y2="${B}" stroke="#3a5a99"/>`;
+  s += `<text x="${(L + W - R) / 2}" y="${H - 6}" fill="#a9b8d6" text-anchor="middle">${esc(xLabel)}${logX ? ' (escala log)' : ''}</text>`;
+  s += `<text transform="translate(12 ${(T + B) / 2}) rotate(-90)" fill="#a9b8d6" text-anchor="middle">${esc(yLabel)}</text>`;
+  const clip = `<clipPath id="c${W}${pts.length}${Math.round(y1)}"><rect x="${L}" y="${T}" width="${W - L - R}" height="${B - T}"/></clipPath>`;
+  s += clip;
+  for (const r of refs) {  // dashed target lines with a direct label
+    const st = 'stroke="#fe7919" stroke-opacity="0.7" stroke-dasharray="4 4"';
+    if (r.x != null) s += `<line x1="${sx(r.x)}" x2="${sx(r.x)}" y1="${T}" y2="${B}" ${st}/><text x="${sx(r.x) + (sx(r.x) > W - 80 ? -4 : 4)}" y="${T + 10}" fill="#ffb27a" text-anchor="${sx(r.x) > W - 80 ? 'end' : 'start'}">${esc(r.label)}</text>`;
+    if (r.y != null) s += `<line x1="${L}" x2="${W - R}" y1="${sy(r.y)}" y2="${sy(r.y)}" ${st}/><text x="${W - R - 4}" y="${sy(r.y) - 4}" fill="#ffb27a" text-anchor="end">${esc(r.label)}</text>`;
+    if (r.k != null) {
+      const xa = logX ? 10 ** x0 : Math.max(x0, 0), xb = logX ? 10 ** x1 : x1;
+      s += `<line clip-path="url(#c${W}${pts.length}${Math.round(y1)})" x1="${sx(xa)}" x2="${sx(xb)}" y1="${sy(r.k * xa)}" y2="${sy(r.k * xb)}" ${st}/>`;
+      s += `<text x="${W - R - 4}" y="${Math.max(T + 10, sy(r.k * xb) + 12)}" fill="#ffb27a" text-anchor="end">${esc(r.label)}</text>`;
+    }
+  }
+  if (corner) s += `<text x="${W - R - 4}" y="${T + 22}" fill="#8fa3c8" text-anchor="end" font-style="italic">${esc(corner)}</text>`;
+  const placed = [];  // direct labels skip spots already taken, so names never overlap
+  // Highlighted points drawn last so they sit on top; 2px surface ring separates overlaps; wide transparent hit target.
+  for (const p of [...pts].sort((a, b) => (a.hi === b.hi ? (b.r ?? 0) - (a.r ?? 0) : a.hi ? 1 : -1))) {
+    const cx = sx(p.x), cy = sy(p.y), rr = rad(p);
+    s += `<g><title>${esc(p.label)} · ${esc(xLabel)}: ${esc(xFmt(p.x))} · ${esc(yLabel)}: ${esc(yFmt(p.y))}</title>`
+      + `<circle cx="${cx}" cy="${cy}" r="${rr}" fill="${p.hi ? '#fe7919' : '#8fbaff'}" fill-opacity="${p.hi ? 1 : 0.75}" stroke="#0a204f" stroke-width="2"/>`
+      + `<circle cx="${cx}" cy="${cy}" r="${Math.max(rr + 4, 9)}" fill="transparent"/></g>`;
+    const right = cx <= W - 110, lx = right ? cx + rr + 3 : cx - rr - 3;
+    if (p.tag && !placed.some(([px, py]) => Math.abs(px - lx) < 110 && Math.abs(py - cy) < 12) && placed.push([lx, cy])) s += `<text x="${lx}" y="${cy + 3}" fill="#e6ecf7" text-anchor="${right ? 'start' : 'end'}" paint-order="stroke" stroke="#0a204f" stroke-width="3">${esc(p.tag)}</text>`;
+  }
+  return s + '</svg>';
+}
+
 /** Slice-and-dice treemap layout in percent units. items: [{v, ...}] sorted desc. */
 export function treemap(items, x = 0, y = 0, w = 100, h = 100) {
   if (!items.length) return [];
