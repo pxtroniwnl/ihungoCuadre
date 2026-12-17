@@ -49,3 +49,14 @@ def test_connection_is_read_only():
 
     with pytest.raises(Exception, match="read-only"):
         db.query("CREATE TEMP TABLE x (a int)", {})
+
+
+@needs_db
+def test_money_parts_add_up_and_percentages_are_bounded():
+    p = next(x for x in client.get("/api/q/periodos").json()["rows"] if x["con_pago"])
+    base = {"desde": p["desde"], "hasta": p["hasta"]}
+    pago = client.get("/api/q/q12_pago", params=base).json()["rows"][0]
+    parts = sum(pago[k] or 0 for k in ("horas", "pedidos", "especiales", "km_adicional", "descuentos"))
+    assert parts == pytest.approx(pago["pagado"], rel=1e-9)
+    for row in client.get("/api/q/q08_garantizado", params=base).json()["rows"]:
+        assert 0 <= row["dias_garantizado_pct"] <= 100
