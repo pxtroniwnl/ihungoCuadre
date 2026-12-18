@@ -168,3 +168,16 @@ def test_pdv_metrics_add_up_to_totals():
         o["promesa_pct"], abs=0.1
     )
     assert sum(r["horas_dom"] or 0 for r in pdv) == pytest.approx(sum(c["ejecutadas_dom"] or 0 for c in cap), rel=1e-6)
+
+
+def test_unknown_forecast_series_is_404():
+    assert client.get("/api/forecast/drop_everything").status_code == 404
+
+
+@needs_db
+def test_forecast_endpoint_national_and_pdv():
+    for params in ({}, {"pdv": "103"}):
+        r = client.get("/api/forecast/pedidos", params=params)
+        assert r.status_code == 200
+        assert len(r.json()["fc"]) == 56, params
+    assert "pendiente" in client.get("/api/forecast/pedidos", params={"pdv": "NO-EXISTE"}).json()
