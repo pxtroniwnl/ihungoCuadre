@@ -76,7 +76,7 @@ export function q(name, over = {}) {
 
 /**
  * Builds nav + filter form, then calls render(params) now and on each filter change.
- * filtros: subset of ['cliente', 'programa', 'regional'].
+ * filtros: subset of ['cliente', 'programa', 'regional', 'proveedor'] (proveedor 0 = sin proveedor).
  */
 export async function init({ page, filtros = [], render }) {
   const url = new URLSearchParams(location.search);
@@ -95,16 +95,18 @@ export async function init({ page, filtros = [], render }) {
   const f = fil.rows[0];
   const opts = (list, sel) => list.map(([v, t]) => `<option value="${esc(v)}" ${String(v) === sel ? 'selected' : ''}>${esc(t)}</option>`).join('');
   const defP = (periodos.find((p) => p.liq_completo && p.pedidos_completo) ?? periodos[0])?.mes;
-  const sel = { p: url.get('p') ?? defP, cliente: url.get('cliente') ?? '', programa: url.get('programa') ?? '', regional: url.get('regional') ?? '' };
+  const sel = { p: url.get('p') ?? defP, cliente: url.get('cliente') ?? '', programa: url.get('programa') ?? '', regional: url.get('regional') ?? '', proveedor: url.get('proveedor') ?? '' };
   const lists = {
     cliente: ['Cliente', f.clientes.map((c) => [c.id, c.nombre])],
     programa: ['Programa', f.programas.map((c) => [c.id, c.nombre])],
     regional: ['Regional', f.regionales.sort().map((r) => [r, r])],
+    proveedor: ['Proveedor', f.proveedores.map((p) => [p.id, p.nombre])],
   };
   const form = document.querySelector('form.filters');
   form.insertAdjacentHTML('afterbegin',
     `<label class="fl">Periodo<select name="p">${opts(periodos.map((p) => [p.mes, mLabel(p.mes) + (!p.pedidos_completo ? ' · parcial' : !p.liq_completo ? ' · liquidación parcial' : '')]), sel.p)}</select></label>`
     + filtros.map((k) => `<label class="fl">${lists[k][0]}<select name="${k}"><option value="">Todos</option>${opts(lists[k][1], sel[k])}</select></label>`).join(''));
+  if (filtros.includes('proveedor')) form.insertAdjacentHTML('beforeend', '<p class="muted" id="nota-prov" hidden style="flex-basis:100%;text-align:right">Asignación de proveedor vigente aplicada a toda la historia; los PDV con dos proveedores cuentan en ambos.</p>');
 
   const run = async () => {
     document.querySelector('main').classList.add('loading');
@@ -113,6 +115,8 @@ export async function init({ page, filtros = [], render }) {
     const periodo = periodos[i], prev = periodos[i + 1];
     const keep = Object.fromEntries(Object.entries(fd).filter(([k, v]) => v && (k === 'p' || filtros.includes(k))));
     history.replaceState(null, '', '?' + new URLSearchParams(keep));
+    const nota = document.getElementById('nota-prov');
+    if (nota) nota.hidden = !fd.proveedor;
     ctx = {
       periodo, prev, periodos,
       params: { desde: periodo.desde, hasta: periodo.hasta, ...Object.fromEntries(filtros.map((k) => [k, fd[k] || null])) },

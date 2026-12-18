@@ -118,7 +118,7 @@ const card = ({ nombre, valor, sub, est, estTxt, chipTxt, meta, hero }) => `<art
 const PEND = { valor: '—', chipTxt: 'Ola 2', sub: 'Pendiente de fuente', meta: 'Se activa al cargar dw.fact_facturacion' };
 const NO_CARGADO = { valor: 'No cargado', chipTxt: 'Pendiente ETL', sub: 'dw.fact_facturacion está vacía', meta: 'Aparece solo cuando el ETL cargue la facturación' };
 
-init({ page: 'index.html', filtros: ['cliente', 'programa', 'regional'], render: async (ctx) => {
+init({ page: 'index.html', filtros: ['cliente', 'programa', 'regional', 'proveedor'], render: async (ctx) => {
   const [d, dp, p, pp, ph, php, serie, pdvs, ciu] = (await Promise.all([
     q('q01_dinero'), qPrev('q01_dinero'), q('q03_pedidos'), qPrev('q03_pedidos'), q('q03_ph'), qPrev('q03_ph'),
     q('q02_serie'), q('q09_pdv'), q('q05_ciudades')])).map((r) => r.rows);

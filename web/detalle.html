@@ -144,8 +144,8 @@ const pintarTabla = () => {
   const rows = filtrar(), show = rows.slice(0, 15);
   document.getElementById('pdv-sub').textContent = `${show.length} de ${rows.length} PDV · ordenado por horas ejecutadas`;
   const warn = (v) => (v > 16000 ? (v > 17500 ? 'bad' : 'warn') : '');
-  document.getElementById('pdv').innerHTML = `<table class="t" style="min-width:1500px"><thead><tr><th>PDV</th><th>Ciudad</th><th>Regional</th><th class="n">Facturado</th><th class="n">Liquidado</th><th class="n">Horas ejecutadas</th><th class="n">Nocturnas</th><th class="n">Asociados activos</th><th class="n">Pedidos / asociado-día</th><th class="n">Alta demanda</th><th class="n">Km / pedido</th><th class="n">Km adic.</th><th class="n" title="valor_total_horas / horas ejecutadas de fact_turno; puede no coincidir con la liquidación">Costo / hora (turnos)</th><th class="n">Promesa</th><th class="n">Pedidos / hora</th><th class="n" title="liquidado / pedidos entregados">Costo / pedido</th></tr></thead><tbody>`
-    + show.map((x) => `<tr data-pdv="${esc(x.codigo_pdv)}" style="cursor:pointer" title="Ver ficha del PDV"><th scope="row">${esc(x.tienda ?? x.codigo_pdv)}${x.es_virtual ? ' (virtual)' : ''}${/DESCONOCIDO/.test(x.tienda ?? '') ? ' ' + chip('riesgo', 'Sin mapear') : ''}</th><td>${esc(x.ciudad)}</td><td>${esc(x.regional)}</td><td class="n">${x.facturado == null ? '<span class="muted">No cargado</span>' : fmt.M(x.facturado)}</td><td class="n">${fmt.M(x.liquidado)}</td><td class="n">${fmt.n(x.horas)}</td><td class="n">${fmt.pct(x.nocturnas_pct, 0)}</td><td class="n">${fmt.n(x.asociados)}</td><td class="n">${vol(x.pedidos >= MIN_PEDIDOS, fmt.n(x.pedidos_asociado_dia, 1))}</td><td class="n">${fmt.pct(x.alta_demanda_pct, 0)}</td><td class="n">${vol(x.pedidos >= MIN_PEDIDOS, fmt.n(x.km_pedido, 1))}</td><td class="n">${fmt.pct(x.km_adic_pct, 0)}</td><td class="n ${x.horas >= MIN_HORAS ? warn(x.costo_hora) : ''}">${vol(x.horas >= MIN_HORAS, fmt.money(x.costo_hora))}</td><td class="n">${vol(x.pedidos >= MIN_PEDIDOS, fmt.pct(x.promesa_pct))}</td><td class="n">${vol(x.pedidos >= MIN_PEDIDOS && x.horas_dom >= MIN_HORAS, fmt.n(x.pedidos_por_hora, 2))}</td><td class="n">${vol(x.pedidos >= MIN_PEDIDOS, fmt.money(x.costo_por_pedido))}</td></tr>`).join('')
+  document.getElementById('pdv').innerHTML = `<table class="t" style="min-width:1500px"><thead><tr><th>PDV</th><th>Ciudad</th><th>Regional</th><th>Proveedor</th><th class="n">Facturado</th><th class="n">Liquidado</th><th class="n">Horas ejecutadas</th><th class="n">Nocturnas</th><th class="n">Asociados activos</th><th class="n">Pedidos / asociado-día</th><th class="n">Alta demanda</th><th class="n">Km / pedido</th><th class="n">Km adic.</th><th class="n" title="valor_total_horas / horas ejecutadas de fact_turno; puede no coincidir con la liquidación">Costo / hora (turnos)</th><th class="n">Promesa</th><th class="n">Pedidos / hora</th><th class="n" title="liquidado / pedidos entregados">Costo / pedido</th></tr></thead><tbody>`
+    + show.map((x) => `<tr data-pdv="${esc(x.codigo_pdv)}" style="cursor:pointer" title="Ver ficha del PDV"><th scope="row">${esc(x.tienda ?? x.codigo_pdv)}${x.es_virtual ? ' (virtual)' : ''}${/DESCONOCIDO/.test(x.tienda ?? '') ? ' ' + chip('riesgo', 'Sin mapear') : ''}</th><td>${esc(x.ciudad)}</td><td>${esc(x.regional)}</td><td>${x.proveedores ? esc(x.proveedores) : '<span class="muted">Sin asignar</span>'}</td><td class="n">${x.facturado == null ? '<span class="muted">No cargado</span>' : fmt.M(x.facturado)}</td><td class="n">${fmt.M(x.liquidado)}</td><td class="n">${fmt.n(x.horas)}</td><td class="n">${fmt.pct(x.nocturnas_pct, 0)}</td><td class="n">${fmt.n(x.asociados)}</td><td class="n">${vol(x.pedidos >= MIN_PEDIDOS, fmt.n(x.pedidos_asociado_dia, 1))}</td><td class="n">${fmt.pct(x.alta_demanda_pct, 0)}</td><td class="n">${vol(x.pedidos >= MIN_PEDIDOS, fmt.n(x.km_pedido, 1))}</td><td class="n">${fmt.pct(x.km_adic_pct, 0)}</td><td class="n ${x.horas >= MIN_HORAS ? warn(x.costo_hora) : ''}">${vol(x.horas >= MIN_HORAS, fmt.money(x.costo_hora))}</td><td class="n">${vol(x.pedidos >= MIN_PEDIDOS, fmt.pct(x.promesa_pct))}</td><td class="n">${vol(x.pedidos >= MIN_PEDIDOS && x.horas_dom >= MIN_HORAS, fmt.n(x.pedidos_por_hora, 2))}</td><td class="n">${vol(x.pedidos >= MIN_PEDIDOS, fmt.money(x.costo_por_pedido))}</td></tr>`).join('')
     + '</tbody></table>';
 };
 /** An exact code, or a search that leaves a single PDV, selects it for the profile. */
@@ -180,6 +180,7 @@ function pintarFicha() {
   el.hidden = !selPdv;
   if (!selPdv) return;
   const x = pdvRows.find((r) => r.codigo_pdv === selPdv);
+  const ps = document.querySelector('select[name=proveedor]'), provSel = ps?.value ? ps.selectedOptions[0].textContent : '';
   const cerrar = '<button type="button" class="btn" id="ficha-x" style="background:#303138;color:#e8e8ee">Cerrar</button>';
   if (!x) {
     el.innerHTML = `<div class="row"><h2>PDV ${esc(selPdv)}</h2>${cerrar}</div><div class="pend"><strong>Sin actividad en este periodo y filtro</strong><span>Prueba otro mes o quita el filtro de cliente/regional.</span></div>`;
@@ -195,11 +196,11 @@ function pintarFicha() {
         + (pos && elegible(x) ? `<span>Puesto ${pos} de ${nac.length} en el país</span>` : '') + '</div>';
     }).join('');
     el.innerHTML = `<div class="row"><div><h2>${esc(x.tienda ?? x.codigo_pdv)}${x.es_virtual ? ' (virtual)' : ''}</h2>`
-      + `<span class="muted">Código ${esc(x.codigo_pdv)} · ${esc(x.ciudad ?? '')} · ${esc(x.regional)} · <span data-periodo></span>`
+      + `<span class="muted">Código ${esc(x.codigo_pdv)} · ${esc(x.ciudad ?? '')} · ${esc(x.regional)} · Proveedor: ${esc(x.proveedores ?? 'sin asignar')} · <span data-periodo></span>`
       + (score != null ? ` · Puntaje general en su regional: <strong style="color:#f4f4f7">${score}/100</strong>` : '') + '</span></div>'
       + `<div class="filters" style="gap:8px">${gemelos.map((g) => `<button type="button" class="chip ola" data-gemelo="${esc(g.codigo_pdv)}" style="border:0;cursor:pointer">Ver ${esc(g.codigo_pdv)}${g.es_virtual ? ' (virtual)' : ''}</button>`).join('')}${cerrar}</div></div>`
       + (elegible(x) ? '' : `<p class="muted">Volumen bajo o PDV virtual/sin mapear (&lt; ${MIN_PEDIDOS} pedidos o &lt; ${MIN_HORAS} horas): no entra en el ranking y sus ratios oscilan mucho.</p>`)
-      + `<div class="grid g4" style="gap:10px">${tiles}</div><p class="muted">Medianas y puestos entre PDV físicos con volumen suficiente. Promesa, pedidos por hora y costo por pedido se comparan contra la meta.</p>`
+      + `<div class="grid g4" style="gap:10px">${tiles}</div><p class="muted">Medianas y puestos entre PDV físicos con volumen suficiente${provSel ? ` de ${esc(provSel)}` : ''}. Promesa, pedidos por hora y costo por pedido se comparan contra la meta.</p>`
       + '<div class="grid g2"><article class="card" id="fc-pdv-pedidos" style="background:#2c2d33"></article><article class="card" id="fc-pdv-horas" style="background:#2c2d33"></article></div>';
     el.querySelectorAll('[data-periodo]').forEach((s) => { s.textContent = document.querySelector('header [data-periodo]').textContent; });
     for (const k of ['pedidos', 'horas']) pronostico(document.getElementById(`fc-pdv-${k}`), k, { pdv: x.codigo_pdv });
@@ -210,7 +211,7 @@ function pintarFicha() {
 document.getElementById('buscar').addEventListener('change', (e) => e.stopPropagation()); // search filters locally, no re-query
 document.getElementById('csv').addEventListener('click', () => download('indicadores_pdv.csv', toCSV(filtrar())));
 
-init({ page: 'detalle.html', filtros: ['cliente', 'regional'], render: async (ctx) => {
+init({ page: 'detalle.html', filtros: ['cliente', 'regional', 'proveedor'], render: async (ctx) => {
   const [tm, pdv, pg, rt] = (await Promise.all([q('q09_treemap'), q('q09_pdv'), q('q12_pago'), q('q13_rotacion')])).map((x) => x.rows);
   pdvRows = pdv; pintarTabla(); pintarRanking(); buscarFicha(); pintarFicha();
 
