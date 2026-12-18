@@ -29,11 +29,12 @@ def run(
     cliente: int | None = None,
     programa: int | None = None,
     regional: str | None = None,
+    proveedor: int | None = None,
     pdv: str | None = None,
 ) -> dict:
     if name not in SQL:
         raise HTTPException(404, f"Unknown query {name}")
-    params = {"desde": desde, "hasta": hasta, "cliente": cliente, "programa": programa, "regional": regional, "pdv": pdv}
+    params = {"desde": desde, "hasta": hasta, "cliente": cliente, "programa": programa, "regional": regional, "proveedor": proveedor, "pdv": pdv}
     try:
         return {"rows": db.query(SQL[name], params)}
     except (psycopg.errors.UndefinedTable, psycopg.errors.UndefinedColumn) as e:
@@ -45,8 +46,8 @@ SERIES = {"pedidos": "D", "horas": "D", "liquidado": "D", "facturado": "MS"}  # 
 
 
 @lru_cache(maxsize=256)  # data only changes with the nightly ETL; restart the app to refresh
-def _forecast(serie: str, hasta, cliente, programa, regional, pdv) -> dict:
-    params = {"desde": None, "hasta": hasta, "cliente": cliente, "programa": programa, "regional": regional, "pdv": pdv}
+def _forecast(serie: str, hasta, cliente, programa, regional, proveedor, pdv) -> dict:
+    params = {"desde": None, "hasta": hasta, "cliente": cliente, "programa": programa, "regional": regional, "proveedor": proveedor, "pdv": pdv}
     rows = db.query(SQL["q14_diaria"], params)
     if not rows:
         return {"pendiente": "Sin datos para este filtro"}
@@ -67,11 +68,12 @@ def forecast_endpoint(
     cliente: int | None = None,
     programa: int | None = None,
     regional: str | None = None,
+    proveedor: int | None = None,
     pdv: str | None = None,
 ) -> dict:
     if serie not in SERIES:
         raise HTTPException(404, f"Unknown series {serie}")
-    return _forecast(serie, hasta, cliente, programa, regional, pdv)
+    return _forecast(serie, hasta, cliente, programa, regional, proveedor, pdv)
 
 
 app.mount("/", StaticFiles(directory=WEB, html=True), name="web")

@@ -181,3 +181,15 @@ def test_forecast_endpoint_national_and_pdv():
         assert r.status_code == 200
         assert len(r.json()["fc"]) == 56, params
     assert "pendiente" in client.get("/api/forecast/pedidos", params={"pdv": "NO-EXISTE"}).json()
+
+
+@needs_db
+def test_proveedor_filter_narrows_results():
+    assert {"id": 0, "nombre": "Sin proveedor"} in client.get("/api/q/filtros").json()["rows"][0]["proveedores"]
+    p = next(x for x in client.get("/api/q/periodos").json()["rows"] if x["liq_completo"])
+    base = {"desde": p["desde"], "hasta": p["hasta"]}
+    todo = client.get("/api/q/q03_pedidos", params=base).json()["rows"][0]["entregados"]
+    for proveedor in (2, 0):  # WUALA, sin proveedor
+        n = client.get("/api/q/q03_pedidos", params={**base, "proveedor": proveedor}).json()["rows"][0]["entregados"]
+        assert 0 < n < todo, proveedor
+    assert len(client.get("/api/forecast/pedidos", params={"proveedor": 2}).json()["fc"]) == 56
