@@ -61,10 +61,14 @@
 <div class="scroll" id="ciudades"></div>
 <p class="muted">El mapa necesita coordenadas por ciudad: la tabla <code>dw.dim_ciudad</code> todavía no existe en la base (consulta Q5).</p>
 </section>
+<section class="grid g2" aria-label="Pronósticos">
+<article class="card" id="fc-pedidos"></article>
+<article class="card" id="fc-facturado"></article>
+</section>
 </main>
 </div>
 <script type="module">
-import { init, q, qPrev, fmt, delta, estado, chip, metaTxt, mLabel, barsSVG, hbars, esc, ring, MIN_PEDIDOS } from './js/common.js';
+import { init, q, qPrev, fmt, delta, estado, chip, metaTxt, mLabel, barsSVG, hbars, esc, ring, MIN_PEDIDOS, pronostico } from './js/common.js';
 
 // --- Ranking por región / ciudad (aggregated from q09_pdv in the browser) ----
 let pdvRows = [];
@@ -188,6 +192,7 @@ init({ page: 'index.html', filtros: ['cliente', 'programa', 'regional'], render:
   document.getElementById('ciudades').innerHTML = `<table class="t"><thead><tr><th>Ciudad</th><th>Regional</th><th class="n">Pedidos</th><th class="n">Promesa</th></tr></thead><tbody>`
     + top.map((c) => `<tr><th scope="row">${esc(c.ciudad)}</th><td>${esc(c.regional)}</td><td class="n">${fmt.n(c.pedidos)}</td><td class="n ${cls(c.promesa_pct)}">${fmt.pct(c.promesa_pct)}</td></tr>`).join('')
     + (resto.length ? `<tr><th scope="row">Otras ${resto.length} ciudades</th><td>Varias</td><td class="n">${fmt.n(otros)}</td><td class="n"></td></tr>` : '') + '</tbody></table>';
+  ['pedidos', 'facturado'].forEach((k) => pronostico(document.getElementById(`fc-${k}`), k));
 } });
 </script>
 </body>

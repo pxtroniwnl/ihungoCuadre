@@ -41,10 +41,14 @@
 <div class="row"><h2 id="cap-tit">Capacidad por regional</h2><span class="muted">Horas · consulta Q11</span></div>
 <div class="scroll" id="cap"></div>
 </section>
+<section class="grid g2" aria-label="Pronósticos">
+<article class="card" id="fc-pedidos"></article>
+<article class="card" id="fc-horas"></article>
+</section>
 </main>
 </div>
 <script type="module">
-import { init, q, fmt, estado, chip, metaTxt, esc, vol, MIN_PEDIDOS, MIN_HORAS } from './js/common.js';
+import { init, q, fmt, estado, chip, metaTxt, esc, vol, MIN_PEDIDOS, MIN_HORAS, pronostico } from './js/common.js';
 
 const DIAS = ['LUNES', 'MARTES', 'MIERCOLES', 'JUEVES', 'VIERNES', 'SABADO', 'DOMINGO'];
 const card = (n, v, m, key, val, sinDato) => `<article class="card"><h2 class="kn">${n}</h2><div class="kv">${sinDato ? '—' : v}</div><div class="row"><span class="muted">${esc(sinDato ? 'La fuente no marca cancelados en este periodo' : m)}</span>${sinDato ? chip('riesgo', 'Sin dato') : chip(estado(key, val))}</div></article>`;
@@ -93,6 +97,7 @@ init({ page: 'operacion.html', filtros: ['cliente', 'regional'], render: async (
   document.getElementById('cap').innerHTML = `<table class="t" style="min-width:720px"><thead><tr><th>Regional</th><th class="n">Programadas</th><th class="n">Ejecutadas</th><th class="n">Cumplimiento de turnos</th><th class="n">Turnos de apoyo</th><th class="n">Horas de más</th><th class="n">Pedidos / hora domiciliario</th></tr></thead><tbody>`
     + c.map((x) => `<tr><th scope="row">${esc(x.regional)}</th><td class="n">${fmt.n(x.programadas)}</td><td class="n">${fmt.n(x.ejecutadas)}</td><td class="n ${cls(x.cumplimiento_turnos)}">${fmt.pct(x.cumplimiento_turnos)}</td><td class="n">${fmt.pct(x.apoyo_pct)}</td><td class="n">${fmt.n(x.horas_de_mas)}</td><td class="n">${vol(x.pedidos >= MIN_PEDIDOS && x.ejecutadas_dom >= MIN_HORAS, fmt.n(x.pedidos_por_hora, 2))}</td></tr>`).join('')
     + `</tbody><tfoot><tr><th scope="row">Total</th><td class="n">${fmt.n(prog)}</td><td class="n">${fmt.n(ejec)}</td><td class="n">${fmt.pct(100 * ejec / (prog || 1))}</td><td class="n">${fmt.pct(100 * apoyo / (ejec || 1))}</td><td class="n">${fmt.n(S('horas_de_mas'))}</td><td class="n">${fmt.n(S('pedidos') / (S('ejecutadas_dom') || 1), 2)}</td></tr></tfoot></table>`;
+  ['pedidos', 'horas'].forEach((k) => pronostico(document.getElementById(`fc-${k}`), k));
 } });
 </script>
 </body>

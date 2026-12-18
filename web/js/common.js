@@ -289,3 +289,60 @@ export function download(name, text) {
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob(['\ufeff' + text], { type: 'text/csv' })), download: name });
   a.click(); URL.revokeObjectURL(a.href);
 }
+
+// --- Forecasts ---------------------------------------------------------------
+const FC_SERIES = {
+  pedidos: ['Pedidos entregados', (v) => fmt.n(v)], horas: ['Horas trabajadas', (v) => fmt.n(v)],
+  liquidado: ['Liquidado', fmt.M], facturado: ['Facturado', fmt.M],
+};
+const dLabel = (iso, mensual) => { const [y, m, d] = iso.split('-'); return mensual ? `${MESES[m - 1]} '${y.slice(2)}` : `${+d} ${MESES[m - 1]}`; };
+
+/** History line + forecast line with 80 % and 95 % bands. hist: [{fecha, y}], fc: [{fecha, yhat, lo80, hi80, lo95, hi95}]. */
+export function forecastSVG(hist, fc, { yFmt = fmt.n, mensual = false } = {}) {
+  const W = 640, H = 250, L = 58, R = 12, T = 14, B = 218;
+  const n = hist.length + fc.length, top = Math.max(1, ...hist.map((p) => p.y), ...fc.map((p) => p.hi95)) * 1.05;
+  const sx = (i) => L + (i / Math.max(1, n - 1)) * (W - L - R), sy = (v) => B - ((B - T) * v) / top;
+  const line = (pts) => pts.map(([i, v], k) => `${k ? 'L' : 'M'}${sx(i).toFixed(1)},${sy(v).toFixed(1)}`).join('');
+  const h0 = hist.length - 1, fi = fc.map((_, k) => hist.length + k);
+  const band = (lo, hi) => line([[h0, hist[h0]?.y ?? 0], ...fc.map((p, k) => [fi[k], p[hi]])]) + fc.map((p, k) => [fi[k], p[lo]]).reverse().map(([i, v]) => `L${sx(i).toFixed(1)},${sy(v).toFixed(1)}`).join('') + 'Z';
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Historia y pronóstico con intervalos de 80 y 95 %" style="width:100%;height:auto" font-family="Poppins, sans-serif" font-size="10">`;
+  for (let i = 0; i <= 4; i++) s += `<line x1="${L}" x2="${W - R}" y1="${sy((top * i) / 4)}" y2="${sy((top * i) / 4)}" stroke="${i ? '#2f3036' : '#45464f'}"/><text x="${L - 6}" y="${sy((top * i) / 4) + 3}" fill="#858691" text-anchor="end">${esc(yFmt((top * i) / 4))}</text>`;
+  const all = [...hist.map((p) => p.fecha), ...fc.map((p) => p.fecha)], every = Math.max(1, Math.round(n / 7));
+  all.forEach((f, i) => { if (i % every === 0) s += `<text x="${sx(i)}" y="${B + 16}" fill="#858691" text-anchor="middle">${esc(dLabel(f, mensual))}</text>`; });
+  if (fc.length) {
+    s += `<path d="${band('lo95', 'hi95')}" fill="#f28c00" fill-opacity="0.14"/><path d="${band('lo80', 'hi80')}" fill="#f28c00" fill-opacity="0.28"/>`;
+    s += `<line x1="${sx(h0)}" x2="${sx(h0)}" y1="${T}" y2="${B}" stroke="#45464f" stroke-dasharray="3 3"/><text x="${sx(h0) + (sx(h0) > W - 90 ? -4 : 4)}" y="${T + 10}" fill="#9a9ba6" text-anchor="${sx(h0) > W - 90 ? 'end' : 'start'}">Pronóstico</text>`;
+  }
+  s += `<path d="${line(hist.map((p, i) => [i, p.y]))}" fill="none" stroke="#6fb6e6" stroke-width="1.6"/>`;
+  if (fc.length) s += `<path d="${line([[h0, hist[h0]?.y ?? 0], ...fc.map((p, k) => [fi[k], p.yhat])])}" fill="none" stroke="#f28c00" stroke-width="2" stroke-dasharray="5 3"/>`;
+  const wd = (W - L - R) / Math.max(1, n - 1);  // invisible hover columns carry the tooltip for each point
+  hist.forEach((p, i) => { s += `<rect x="${sx(i) - wd / 2}" y="${T}" width="${wd}" height="${B - T}" fill="transparent"><title>${esc(p.fecha)} · real ${esc(yFmt(p.y))}</title></rect>`; });
+  fc.forEach((p, k) => { s += `<rect x="${sx(fi[k]) - wd / 2}" y="${T}" width="${wd}" height="${B - T}" fill="transparent"><title>${esc(p.fecha)} · pronóstico ${esc(yFmt(p.yhat))} · 80 %: ${esc(yFmt(p.lo80))}–${esc(yFmt(p.hi80))} · 95 %: ${esc(yFmt(p.lo95))}–${esc(yFmt(p.hi95))}</title></rect>`; });
+  return s + '</svg>';
+}
+
+/** Fills el (a .card) with the forecast of serie under the current filters (+ overrides, e.g. {pdv}). Not awaited by pages: fits can take seconds. */
+export async function pronostico(el, serie, over = {}) {
+  const [titulo, yFmt] = FC_SERIES[serie];
+  const p = { ...ctx.params, ...over };
+  delete p.desde; delete p.hasta;  // forecasts always start after the latest loaded data, whatever month is shown
+  const qs = new URLSearchParams(Object.entries(p).filter(([, v]) => v != null && v !== ''));
+  const key = `${serie}?${qs}`;
+  el.dataset.fc = key;
+  el.innerHTML = `<div class="row"><h2>Pronóstico · ${esc(titulo)}</h2></div><p class="muted">Ajustando modelos…</p>`;
+  let r;
+  try { r = await get(`/api/forecast/${key}`); } catch (e) { r = { pendiente: e.message }; }
+  if (el.dataset.fc !== key) return;  // filters changed while this was fitting
+  if (r.pendiente) {
+    el.innerHTML = `<div class="row"><h2>Pronóstico · ${esc(titulo)}</h2></div><div class="pend"><strong>Sin pronóstico</strong><span>${esc(r.pendiente)}</span></div>`;
+    return;
+  }
+  const mensual = r.freq === 'MS', total = r.fc.reduce((a, x) => a + x.yhat, 0);
+  const mejora = r.mase_naive ? Math.round(100 * (1 - r.mase / r.mase_naive)) : 0;
+  const naive = r.modelo === 'Ingenuo estacional';
+  el.innerHTML = `<div class="row"><div><h2>Pronóstico · ${esc(titulo)}</h2><span class="muted">${mensual ? 'Próximos 2 meses' : 'Próximas 8 semanas'} desde ${esc(dLabel(r.fc[0].fecha, mensual))} · total esperado ${esc(yFmt(total))}</span></div><span class="chip ola">${esc(r.modelo)}</span></div>`
+    + forecastSVG(r.hist, r.fc, { yFmt, mensual })
+    + `<div class="legend"><span><span class="sw" style="background:#6fb6e6"></span>Real</span><span><span class="sw" style="background:#f28c00"></span>Pronóstico</span><span><span class="sw" style="background:rgba(242,140,0,.45)"></span>Intervalo 80 %</span><span><span class="sw" style="background:rgba(242,140,0,.2)"></span>Intervalo 95 %</span></div>`
+    + `<p class="muted">${naive ? 'Ningún modelo le ganó a repetir la última temporada (ingenuo estacional), así que se muestra ese.' : `Error ${mejora} % menor que repetir la última temporada (ingenuo).`}`
+    + ` En la validación con datos pasados, el valor real cayó dentro de la banda de 80 % el ${Math.round(100 * r.cobertura80)} % de las veces${r.cobertura80 > 0.9 ? ' (banda conservadora)' : r.cobertura80 < 0.7 ? ' (banda optimista: tómala con cautela)' : ''}.</p>`;
+}

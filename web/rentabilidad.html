@@ -36,10 +36,14 @@
 <article class="card"><div class="row"><h2>Ingreso por concepto y fuga de ingreso</h2></div>
 <div class="pend"><strong>Pendiente de fuente (ola 2)</strong><span>Ingreso por concepto, fuga de ingreso, vehículos de apoyo y ticket promedio se activan al cargar dw.fact_facturacion. No se muestran en cero.</span></div></article>
 </section>
+<section class="grid g2" aria-label="Pronósticos">
+<article class="card" id="fc-facturado"></article>
+<article class="card" id="fc-liquidado"></article>
+</section>
 </main>
 </div>
 <script type="module">
-import { init, q, fmt, estado, chip, metaTxt, treemap, tmBox, esc } from './js/common.js';
+import { init, q, fmt, estado, chip, metaTxt, treemap, tmBox, esc, pronostico } from './js/common.js';
 
 const MCOL = (m) => (m == null ? '#3a3b43' : m < 18 ? '#11507c' : m < 22 ? '#1670ad' : m < 28 ? '#1e90d6' : '#6fb6e6');
 const k = (n, v, s, extra = '', hero = false) => `<article class="card${hero ? ' hero' : ''}"><div class="row"><h2 class="kn">${n}</h2>${extra}</div><div class="kv">${v}</div><span class="muted">${esc(s)}</span></article>`;
@@ -79,6 +83,7 @@ init({ page: 'rentabilidad.html', filtros: ['cliente', 'programa'], render: asyn
     <table class="t"><thead><tr><th>PDV</th><th class="n">Días gar.</th><th class="n">Sobrecosto</th></tr></thead><tbody>`
     + top.map((x) => `<tr><th scope="row">${esc(x.tienda)} · ${esc(x.ciudad)}</th><td class="n">${fmt.pct(x.dias_garantizado_pct, 0)}</td><td class="n">${fmt.M(x.sobrecosto)}</td></tr>`).join('')
     + `</tbody></table><p class="muted">Sobrecosto = valor por horas − valor por pedidos en días liquidados como GARANTIZADO. Consulta Q8.</p>`;
+  ['facturado', 'liquidado'].forEach((k) => pronostico(document.getElementById(`fc-${k}`), k));
 } });
 </script>
 </body>
